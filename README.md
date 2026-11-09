@@ -31,7 +31,7 @@ v0 还没开工。仓库里已有的东西是**契约**与它的合规夹具：
 
 | 路径 | 是什么 |
 | --- | --- |
-| docs/CONTRACT.md | 内容束 v1 —— 与上游仓库之间**唯一**的接口 |
+| docs/CONTRACT.md | 内容束 v2 —— 与上游仓库之间**唯一**的接口 |
 | docs/UPSTREAM.md | 唯一一扇通向上游的门 |
 | schema/bundle.schema.json | 契约的机器可读版 |
 | fixtures/bundle/ | 一个 3 帧的合成夹具，CI 用 |

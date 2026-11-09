@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Content bundle conformance checker (CONTRACT.md v1). Standard library only.
+"""Content bundle conformance checker (CONTRACT.md v2). Standard library only.
 
 Usage:  python tools/check_bundle.py <bundle-dir>
 Exit 0 = conformant. Anything else = first failure, reported, nothing repaired.
@@ -11,7 +11,7 @@ import os
 import re
 import sys
 
-SUPPORTED_MAJOR = {"1"}
+SUPPORTED_MAJOR = {"2"}
 
 BUNDLE_KEYS = {"version", "generated_at", "generated_by", "source_repo",
                "source_commit", "units", "sha256"}
@@ -137,8 +137,8 @@ def check_unit_index(idx, where):
     check_fps(idx["fps"], where + ".fps")
     if not is_int(idx["frames"]) or idx["frames"] <= 0:
         die("%s.frames: expected positive integer" % where)
-    if not isinstance(idx["public"], bool):
-        die("%s.public: expected boolean" % where)
+    if not (isinstance(idx["public"], bool) or idx["public"] is None):
+        die("%s.public: expected true, false or null" % where)
     if not isinstance(idx["license"], str) or not idx["license"]:
         die("%s.license: expected non-empty string" % where)
     return slug
@@ -156,19 +156,19 @@ def check_unit_meta(meta, slug, where):
     if not is_int(meta["frames"]) or meta["frames"] <= 0:
         die("%s.frames: expected positive integer" % where)
     if meta["frame_pattern"] != "frames/%04d.ppm":
-        die("%s.frame_pattern: v1 allows only 'frames/%%04d.ppm'" % where)
+        die("%s.frame_pattern: contract 2 allows only 'frames/%%04d.ppm'" % where)
     pf = meta["pixel_format"]
     exact_keys(pf, PIXEL_KEYS, where + ".pixel_format")
     if pf["encoding"] != "ppm-p6":
-        die("%s.pixel_format.encoding: v1 allows only 'ppm-p6'" % where)
+        die("%s.pixel_format.encoding: contract 2 allows only 'ppm-p6'" % where)
     if pf["maxval"] != 255:
-        die("%s.pixel_format.maxval: v1 allows only 255" % where)
+        die("%s.pixel_format.maxval: contract 2 allows only 255" % where)
     if pf["width"] != meta["grid"]["cols"]:
         die("%s.pixel_format.width: must equal grid.cols" % where)
     if pf["height"] != meta["grid"]["rows"] * 2:
         die("%s.pixel_format.height: must equal grid.rows * 2" % where)
-    if not isinstance(meta["public"], bool):
-        die("%s.public: expected boolean" % where)
+    if not (isinstance(meta["public"], bool) or meta["public"] is None):
+        die("%s.public: expected true, false or null" % where)
     if not isinstance(meta["license"], str) or not meta["license"]:
         die("%s.license: expected non-empty string" % where)
     exact_keys(meta["source"], SOURCE_KEYS, where + ".source")

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/CAI991108/ElymsPrism/schema/bundle.schema.json",
-  "title": "Content bundle index (contract v1)",
+  "title": "Content bundle index (contract v2)",
   "description": "Machine-readable form of docs/CONTRACT.md. tools/check_bundle.py is the reference implementation.",
   "type": "object",
   "additionalProperties": false,
@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "pattern": "^1\\.[0-9]+$"
+      "pattern": "^2\\.[0-9]+$"
     },
     "generated_at": {
       "type": "string",
@@ -101,7 +101,11 @@
           "minimum": 1
         },
         "public": {
-          "type": "boolean"
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "true = publishable, false = explicitly not, null = undecided. Publishers must accept only true."
         },
         "license": {
           "type": "string",

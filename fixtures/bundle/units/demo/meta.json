@@ -1,5 +1,5 @@
 {
-  "version": "1.0",
+  "version": "2.0",
   "slug": "demo",
   "kind": "pixel-frames+ppm-p6",
   "grid": {
@@ -15,7 +15,7 @@
     "width": 16,
     "height": 16
   },
-  "public": false,
+  "public": null,
   "license": "self-made",
   "source": {
     "repo": "https://github.com/CAI991108/Project-Elyms",
