@@ -1,0 +1,22 @@
+{
+  "version": "1.0",
+  "generated_at": "2026-11-09T23:59:00+08:00",
+  "generated_by": "project-elyms/tools/funnel (fixture)",
+  "source_repo": "https://github.com/CAI991108/Project-Elyms",
+  "source_commit": null,
+  "units": [
+    {
+      "slug": "demo",
+      "sha256": "c29344538f29ec3656b907331b9a29c4ab6d42e02455e5f288b778d860899086",
+      "grid": {
+        "cols": 16,
+        "rows": 8
+      },
+      "fps": 8,
+      "frames": 3,
+      "public": false,
+      "license": "self-made"
+    }
+  ],
+  "sha256": "61ed23ac9f7e6da5afd549714dd29bcf6718c407e9b05b364b76f3ce66b2185a"
+}

@@ -1,0 +1,28 @@
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Conformance — content bundle fixture
+        run: python tools/check_bundle.py fixtures/bundle
+      - name: Negative check — a tampered bundle must be rejected
+        run: |
+          tmp=$(mktemp -d)
+          cp -r fixtures/bundle/. "$tmp"/
+          printf '\x00' >> "$tmp/units/demo/frames/0001.ppm"
+          if python tools/check_bundle.py "$tmp"; then
+            echo "::error::tampered bundle was accepted"
+            exit 1
+          else
+            echo "tampered bundle correctly rejected"
+          fi
