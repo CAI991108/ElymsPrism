@@ -65,6 +65,7 @@ cargo build --release --target x86_64-unknown-linux-musl
 
 - [决定：L2 第一版协议、目标终端与验收（sixel / kitty graphics）](https://github.com/CAI991108/ElymsPrism/issues/6)
 - [决定：舞台 pane 焦点与输入模型（应用层）](https://github.com/CAI991108/ElymsPrism/issues/8)
+- [决定：播放状态机与时间线（应用层）](https://github.com/CAI991108/ElymsPrism/issues/11)
 - [契约：v3 候选字段与升级口径（逐帧时长 / 图层 / 音频 / 锚点 / 转场）](https://github.com/CAI991108/ElymsPrism/issues/10)
 
 实现票 [适配器：L2 图像表面第一版（按 #6 决策）](https://github.com/CAI991108/ElymsPrism/issues/7) 与 [应用层：pane 焦点与键鼠事件路由（按 #8 决策）](https://github.com/CAI991108/ElymsPrism/issues/9) 已建，分别阻塞在对应的决策票后面。上游资产制作仍由 Project Elyms 负责，本仓只消费契约 v2 bundle。
