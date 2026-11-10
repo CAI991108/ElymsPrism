@@ -1,14 +1,34 @@
 # src
 
-**空。** 引擎的语言与栈还没有决定 —— 这是一个需要单独拍板的决定，不在 ADR-0003 里提前定。
+Rust 1.99.1 engine crate (`elymsprism`). The binary is a thin CLI; the render
+core and adapters live in library modules under this directory.
 
-判定标准（写在这里，免得将来拍脑袋）：
+## Toolchain
 
-1. **必须在 Arch 那台机器上一条命令构建**（本仓的主要开发机）。
-2. **单帧 160×90 的 ANSI 编码要能在 1 ms 量级完成**（12 fps 只占 1% CPU）。
-3. **能出单个静态二进制**（没有运行时依赖，装起来就是拷一个文件）。
-4. **能方便地做确定性黄金测试**（同样的输入 → 同样的字节）。
+`rust-toolchain.toml` pins Rust 1.99.1, rustfmt, clippy, and the
+`x86_64-unknown-linux-musl` target. The static binary is built with:
 
-候选方向（未排序，也未评估）：Rust / Zig / Go / C。
+```bash
+cargo build --release --target x86_64-unknown-linux-musl
+```
 
-开票前先把这四条贴在 issue 里，别在讨论中漂移。
+Output: `target/x86_64-unknown-linux-musl/release/elymsprism`.
+
+## Checks
+
+```bash
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+cargo bench --bench stack_probe
+```
+
+## Performance envelope
+
+- **L1 minimum (v0):** 160x90 cells, ANSI half-block encoding under 1 ms per
+  frame, byte budget under 100 KB per frame (#4 owns the real encoder).
+- **Core envelope:** 1920x1080 cells = 3840x2160 pixels (4K UHD) at 60 fps.
+  This is a directional target for the pure render core, not an ANSI-terminal
+  target; `benches/stack_probe.rs` measures the headroom.
+- **Asset scale:** multi-unit, multi-frame synthetic bundles. No upstream
+  content or assets enter this repository; fixtures are synthetic.

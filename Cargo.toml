@@ -1,0 +1,19 @@
+[package]
+name = "elymsprism"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+description = "Framebuffer runtime: cell -> pixel -> surface"
+license = "MIT"
+publish = false
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[[bench]]
+name = "stack_probe"
+harness = false

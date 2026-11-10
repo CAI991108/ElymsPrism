@@ -27,19 +27,22 @@
 
 ## 现在到哪了
 
-v0 还没开工。仓库里已有的东西是**契约**与它的合规夹具：
+v0 还没开工。仓库里已有**契约**、合规夹具，以及刚定下的 Rust 栈（ADR-0001）：
 
 | 路径 | 是什么 |
 | --- | --- |
 | docs/CONTRACT.md | 内容束 v2 —— 与上游仓库之间**唯一**的接口 |
 | docs/UPSTREAM.md | 唯一一扇通向上游的门 |
+| docs/adr/0001-stack.md | 语言与栈决定：Rust 1.99.1（4K / 60 fps 方向） |
 | schema/bundle.schema.json | 契约的机器可读版 |
 | fixtures/bundle/ | 一个 3 帧的合成夹具，CI 用 |
 | tools/check_bundle.py | 契约的一致性检查器（纯标准库） |
-| src/ | **空**：语言与栈未定 |
+| src/ | Rust 引擎（库 + CLI）；构建、测试、性能见 [src/README.md](src/README.md) |
 
-```
+```bash
 python tools/check_bundle.py fixtures/bundle
+cargo test
+cargo build --release --target x86_64-unknown-linux-musl
 ```
 
 ## 内容从哪来

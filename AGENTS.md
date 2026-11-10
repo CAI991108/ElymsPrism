@@ -44,7 +44,7 @@ v0 只做 L1：ANSI 半块 + 真彩（任何终端）。
 
 | 票 | 内容 | 依赖 |
 | --- | --- | --- |
-| #1 | 决定引擎语言与栈（四条判定标准） | 阻塞 #2–#5 |
+| #1 | 决定引擎语言与栈（已定：Rust，ADR-0001） | 阻塞 #2–#5 |
 | #2 | 契约 v2 严格解析器 + 黄金测试 | #1 |
 | #3 | 渲染核心 (state, t) → framebuffer，纯函数 | #1 |
 | #4 | ANSI 半块适配器（160×90 < 100 KB/帧） | #1 |
@@ -52,17 +52,19 @@ v0 只做 L1：ANSI 半块 + 真彩（任何终端）。
 
 #1 的四条判定标准（不要在讨论中漂移）：
 
-1. Arch 那台机器上一条命令构建（当前 Windows 无 cargo/rustc）
+1. Arch 那台机器上一条命令构建（本机已装 Rust 1.99.1；Windows 无 cargo/rustc）
 2. 单帧 160×90 的 ANSI 编码在 1 ms 量级（12 fps 只占 1% CPU）
 3. 能出单个静态二进制
 4. 确定性黄金测试好写（同样输入 → 同样字节）
 
-候选：Rust / Zig / Go / C —— 未排序、未评估；不要因为别的项目用 Rust 就选 Rust。
+选型已定：**Rust 1.99.1**，见 [docs/adr/0001-stack.md](docs/adr/0001-stack.md)。Go / Zig / C 已评估并排除；不再重开选型。
+
+性能标准不只 160×90：L1 是 160×90，核心长期目标是 **4K / 60 fps**，两者分开验收；见 ADR 的「性能信封」。
 
 ## 6. 机器
 
 - 引擎主开发机：**Arch**（当前是 Omarchy / Arch-like）。
-- 当前工具链：cargo / rustc / go / zig **均未安装**；#1 选栈后再装。
+- 当前工具链：Rust 1.99.1（rustup，含 musl target）已安装；go / zig 未安装。
 - Windows 不负责引擎构建；Windows 负责内容（录屏、重绘、素材）。
 - 当前工作区：~/项目/ElymsPrism；上游工作区：~/项目/Project-Elyms。
 
@@ -70,9 +72,9 @@ v0 只做 L1：ANSI 半块 + 真彩（任何终端）。
 
 1. **先写文件 + commit，再回复**；回复里不出现「下面执行」；收尾跑 git status --short。
 2. 小步提交；契约、夹具、检查器同步改。
-3. python3 tools/check_bundle.py fixtures/bundle 必须通过。
+3. python3 tools/check_bundle.py fixtures/bundle 与 cargo test 必须通过。
 4. 不新增 v2 之外的字段；不静默回退；错误信息要指出**具体哪一处**。
-5. 素材不进 git；src/ 在 #1 定栈前保持空。
+5. 素材不进 git；src/ 已按 #1 的 Rust 栈落地（#2–#5 在此扩展）。
 6. 不把「看过」当「采纳」；不把「提议」当「已定」。
 
 ## 8. 交接回上游
