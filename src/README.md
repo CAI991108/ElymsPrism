@@ -90,6 +90,29 @@ cargo bench --bench ansi_adapter
 cargo run --example ansi_preview -- fixtures/bundle 0 4000
 ```
 
+## Stage layout (#5)
+
+`src/stage/` is the application-level pane layer:
+
+- `Layout`: a binary tree of `Axis::Columns` / `Axis::Rows` splits; `Ratio` sets the first child's share and `border` reserves one cell;
+- `PaneSpec` sets minimum cell sizes; the solver clamps a ratio to those minimums and returns `LayoutError` instead of producing a zero-cell pane;
+- `Stage` owns one root `Framebuffer`; `PaneView` is a clipped pane-local view, so panes cannot draw into a neighbour or a border;
+- the render core has no pane concept; the stage only uses public `Framebuffer` / `Cell` APIs.
+
+`tests/stage_layout.rs` covers the 160x90 two-column layout (left: rendered
+unit frame, right: static text), the one-cell minimum, nested splits, clipping,
+and 960x360 / 1920x1080 synthetic canvases.
+
+Composition does not compress: one adapter over the composed canvas tracks dirty
+cells across panes, and simultaneous panes add their bytes. Real 960x360 frames
+measured 4.55 MB full and 1.1-1.6 MB dirty (see issue #4); layout does not change
+that bandwidth fact.
+
+```bash
+cargo test --test stage_layout
+cargo run --example stage_preview -- fixtures/bundle 0 4000
+```
+
 ## Performance envelope
 
 - **L1 minimum (v0):** 160x90 cells, ANSI half-block encoding under 1 ms per

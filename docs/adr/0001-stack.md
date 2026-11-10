@@ -153,6 +153,16 @@ grid             cells    encode ms        fps  bytes/frame        MiB/s    fill
 
 全帧低于 100 KB；脏帧只重画 25 个 cell。预算依赖内容有可合并的游程和脏 cell：任意每格唯一色的全帧无法在无损真彩下压到 7 B/cell，也不在本票「不要有损量化」的范围内。适配器测试把 ANSI 子集解码回 PPM，三帧夹具的 SHA-256 与源文件完全相同。
 
+### 舞台 pane 分区（#5）
+
+`src/stage/` 在应用层把一块 canvas 切成 pane，渲染核心不知道 pane：
+
+- `Layout` 支持 Columns / Rows 二进制切分、`Ratio`、1-cell 边框、`PaneSpec` 最小尺寸；
+- 求解器把 ratio clamp 到最小尺寸，放不下时返回错误，不生成 0 格 pane；
+- `Stage` 拥有一块根 `Framebuffer`，`PaneView` 是裁剪到 pane 的本地视图；
+- 160×90 两栏（左：单元帧；右：静态文本）通过；160×90 最小 pane 1 格；嵌套切分与 960×360 / 1920×1080 合成画布通过；
+- 组合不压缩：960×360 真实 full 4.55 MB / dirty 1.1–1.6 MB，多 pane 相加；布局不改变这个带宽事实。真实测量见 #4。
+
 ### 上游只读审计（2026-11-10）
 
 读取的规格路径：
@@ -185,7 +195,7 @@ grid             cells    encode ms        fps  bytes/frame        MiB/s    fill
 - **#2**：加 `serde` / `serde_json` / `sha2`；严格解析 + 多单元合成夹具（至少两单元，覆盖索引/排序/摘要）。
 - **#3（已完成）**：真实 framebuffer 类型已复测 4K 60 fps（见「渲染核心 4K 复测」）；热路径用 `render_into` 复用缓冲。
 - **#4（已完成）**：ANSI 半块适配器落地；160×90 内容型全帧 55,765 B、脏帧 267 B；见「ANSI 适配器 160×90 实测」。
-- **#5**：160×90 与大画布两种 pane 都成立；大画布用合成数据。
+- **#5（已完成）**：舞台 pane 分区落地；160×90 两栏、最小 1 格、960×360 / 1920×1080 大画布测试通过；见「舞台 pane 分区」。
 
 ## 验证命令汇总
 
@@ -200,4 +210,5 @@ cargo bench --bench stack_probe
 cargo bench --bench render_core
 cargo bench --bench ansi_adapter
 cargo run --example ansi_preview -- fixtures/bundle 0 4000
+cargo run --example stage_preview -- fixtures/bundle 0 4000
 ```
