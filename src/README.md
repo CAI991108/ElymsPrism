@@ -69,10 +69,35 @@ cargo test --test render_core
 cargo bench --bench render_core
 ```
 
+## ANSI adapter (#4)
+
+`src/adapter/ansi.rs` turns a `Framebuffer` into a terminal stream:
+
+- `AnsiAdapter::enter` switches to the alternate screen, hides the cursor once, and clears;
+- `AnsiAdapter::present` encodes one frame and calls `write_all` once; frame bytes are wrapped in DECSET 2026 sync markers;
+- only dirty cells are emitted; adjacent dirty cells with the same fg/bg/glyph share one SGR and a glyph run;
+- `AnsiAdapter::leave` resets SGR, shows the cursor, and restores the screen;
+- L1 frames use 24-bit true-colour SGR plus U+2580; a printable custom glyph is emitted as-is, and control-character glyphs are rejected;
+- no sixel, kitty graphics, or OSC is emitted.
+
+The adapter test decodes the ANSI subset back to RGB and rebuilds the fixture
+PPM; the SHA-256 matches the source frame byte for byte. The 160x90 budget test
+uses a synthetic content-like frame and checks the encoded size.
+
+```bash
+cargo test --test ansi_adapter
+cargo bench --bench ansi_adapter
+cargo run --example ansi_preview -- fixtures/bundle 0 4000
+```
+
 ## Performance envelope
 
 - **L1 minimum (v0):** 160x90 cells, ANSI half-block encoding under 1 ms per
-  frame, byte budget under 100 KB per frame (#4 owns the real encoder).
+  frame, byte budget under 100 KB per frame. #4 measures 55,765 bytes
+  (3.87 bytes/cell) and 0.096 ms/frame on a synthetic content-like frame; a
+  25-cell dirty frame is 267 bytes. The budget depends on runs and dirty
+  cells; arbitrary unique-colour cells cannot reach it without lossy
+  quantization, which is out of scope.
 - **Core envelope:** 1920x1080 cells (the existing core envelope) and
   3840x1080 cells (contract-exact 4K UHD half-block, 3840x2160 pixels) at
   60 fps. This is a directional target for the pure render core, not an

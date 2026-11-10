@@ -1,9 +1,9 @@
 //! Synthetic stack probe: framebuffer fill + worst-case ANSI half-block encoding.
 //!
-//! This is deliberately not the engine. #3 defines the real framebuffer type and
-//! #4 owns the dirty-cell / run-length encoder and the <100 KB budget. This probe
-//! only answers one question: does Rust have enough headroom for the L1 and 4K
-//! performance envelopes?
+//! This is deliberately not the engine. #3 defines the real framebuffer type;
+//! #4 has the real dirty-cell / run-length encoder. This probe keeps the
+//! worst-case ceiling and only answers one question: does Rust have enough
+//! headroom for the L1 and 4K performance envelopes?
 //!
 //! 320x90 / 320x120 / 960x360 are the current upstream bundle grids (dimensions
 //! only; no upstream pixels or content are read here).

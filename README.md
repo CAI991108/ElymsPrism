@@ -27,7 +27,7 @@
 
 ## 现在到哪了
 
-v0 已开工：契约 v2 的严格解析器与黄金测试已落地（#2）；纯渲染核心（#3）已落地；下一步是 ANSI 适配器（#4）与舞台布局（#5）。
+v0 已开工：契约 v2 的严格解析器（#2）、纯渲染核心（#3）与 ANSI 半块适配器（#4）已落地；下一步是舞台布局（#5）。
 
 | 路径 | 是什么 |
 | --- | --- |
@@ -40,6 +40,7 @@ v0 已开工：契约 v2 的严格解析器与黄金测试已落地（#2）；�
 | tools/check_bundle.py | 契约的一致性检查器（纯标准库） |
 | src/bundle/ | 契约 v2 严格解析器：PPM P6、索引 ↔ meta、SHA-256 |
 | src/render/ | 纯渲染核心：Framebuffer / Layer / Replayer（不碰终端、不读时钟） |
+| src/adapter/ | ANSI 半块适配器：真彩 SGR、脏 cell、游程、同步刷新 |
 | src/ | Rust 引擎（库 + CLI）；构建、测试、性能见 [src/README.md](src/README.md) |
 
 ```bash
@@ -47,6 +48,7 @@ python3 tools/check_bundle.py fixtures/bundle
 python3 tools/check_bundle.py fixtures/bundle-multi
 cargo test
 cargo run -- check fixtures/bundle
+cargo run --example ansi_preview -- fixtures/bundle 0 4000
 cargo build --release --target x86_64-unknown-linux-musl
 ```
 

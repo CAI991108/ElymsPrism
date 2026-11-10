@@ -51,7 +51,7 @@ cargo build --release --target x86_64-unknown-linux-musl
 
 | 层级 | 画布 | 目标 | 当前状态 |
 | --- | --- | --- | --- |
-| **L1 最小** | 160×90 cells | ANSI 编码 <1 ms/帧；输出 <100 KB/帧（#4 的预算） | 编码 0.442 ms，CPU 通过；字节预算留给 #4 |
+| **L1 最小** | 160×90 cells | ANSI 编码 <1 ms/帧；输出 <100 KB/帧（#4 的预算） | #4 实测：内容型全帧 55,765 B（3.87 B/cell）、0.096 ms/帧；脏帧 267 B |
 | **真实资产尺寸** | 320×90 / 320×120 / 960×360 cells | 1 fps 实际；按 60 fps CPU 上限（≤16.67 ms/帧）记录余量 | 编码 0.876 / 1.166 / 10.552 ms；960×360 输出约 12.0 MiB/帧 |
 | **Core / 4K（仓内信封）** | 1920×1080 cells（1920×2160 像素，半块） | 纯核心 60 fps，即 ≤16.67 ms/帧 | 合成 fill 1.737 ms/帧 ≈ 576 fps，约 9.6× 余量 |
 | **4K UHD 半块（契约精确）** | 3840×1080 cells（3840×2160 像素） | 纯核心 60 fps，即 ≤16.67 ms/帧 | #3 render_into 6.496 ms/帧 ≈ 154 fps，约 2.6× 余量 |
@@ -125,9 +125,9 @@ grid             cells    encode ms        fps  bytes/frame        MiB/s    fill
 
 读法：
 
-- **160×90：0.442 ms/帧**，低于 1 ms；最坏情况 524,434 B/帧，**高于 100 KB**。这是预期的：这里故意用最笨的逐 cell 编码来测 CPU 上限；#4 必须用 dirty cell + 游程把字节数压到 100 KB 以内（约 5.2×）。
+- **160×90：0.442 ms/帧**，低于 1 ms；最坏情况 524,434 B/帧，**高于 100 KB**。这是预期的：这里故意用最笨的逐 cell 编码来测 CPU 上限；#4 的 dirty cell + 游程已在内容型 160×90 帧上压到 55,765 B。
 - **真实资产尺寸：320×90 0.876 ms、320×120 1.166 ms、960×360 10.552 ms**。320×120 已超过 1 ms，说明 1 ms 只属于 L1 的 160×90，不能外推到所有画布；960×360 在 60 fps 的 CPU 上限（16.67 ms）内，但最坏情况约 12.0 MiB/帧的输出对终端不现实，当前资产是 1 fps，实际压力很小。
-- **4K 核心 fill：1.737 ms/帧 ≈ 576 fps**，相对 60 fps 有约 9.6× 余量。这是纯核心的 4K / 60 fps 证据；真正的核心 API 在 #3 落地后复测。
+- **4K 核心 fill：1.737 ms/帧 ≈ 576 fps**，相对 60 fps 有约 9.6× 余量。这是合成 fill 的证据；真实核心 API 的复测见下一节。
 - **4K ANSI：63.604 ms/帧 ≈ 15.7 fps**，输出约 72.0 MiB（75.5 MB）/帧。这不是 Rust 的问题，是字节输出带宽；所以不要把 4K / 60 fps 绑在 L1 ANSI 上。
 - 编码循环按每个 case 约 50M cells 取迭代数（160×90 ≈ 3,472 帧，960×360 ≈ 144 帧，4K ≈ 24 帧），fill 循环约 500M cells；表中的 ms / fps 是稳态每帧值。
 
@@ -141,6 +141,17 @@ grid             cells    encode ms        fps  bytes/frame        MiB/s    fill
 | 契约精确 4K UHD 半块 | 3840×1080 | 3840×2160 | 6.496 ms/帧 ≈ 154 fps | 2.6× |
 
 两档都低于 16.67 ms；`render_into` 复用调用方的 framebuffer，热路径不逐帧分配。
+
+### ANSI 适配器 160×90 实测（#4）
+
+`cargo bench --bench ansi_adapter`，合成 160×90 内容型画面（大块同色 + 8 个色块），不是上游像素：
+
+| 帧 | 脏 cell | runs | 字节 | 编码 |
+| --- | --- | --- | --- | --- |
+| 全帧（首次） | 14,400 | 392 | 55,765 B（3.87 B/cell） | 0.096 ms |
+| 脏帧（25 cell） | 25 | 5 | 267 B | 0.020 ms |
+
+全帧低于 100 KB；脏帧只重画 25 个 cell。预算依赖内容有可合并的游程和脏 cell：任意每格唯一色的全帧无法在无损真彩下压到 7 B/cell，也不在本票「不要有损量化」的范围内。适配器测试把 ANSI 子集解码回 PPM，三帧夹具的 SHA-256 与源文件完全相同。
 
 ### 上游只读审计（2026-11-10）
 
@@ -173,7 +184,7 @@ grid             cells    encode ms        fps  bytes/frame        MiB/s    fill
 
 - **#2**：加 `serde` / `serde_json` / `sha2`；严格解析 + 多单元合成夹具（至少两单元，覆盖索引/排序/摘要）。
 - **#3（已完成）**：真实 framebuffer 类型已复测 4K 60 fps（见「渲染核心 4K 复测」）；热路径用 `render_into` 复用缓冲。
-- **#4**：dirty cell + 游程，把 160×90 压到 <100 KB；4K ANSI 不作为验收目标。
+- **#4（已完成）**：ANSI 半块适配器落地；160×90 内容型全帧 55,765 B、脏帧 267 B；见「ANSI 适配器 160×90 实测」。
 - **#5**：160×90 与大画布两种 pane 都成立；大画布用合成数据。
 
 ## 验证命令汇总
@@ -186,4 +197,7 @@ cargo build --release --target x86_64-unknown-linux-musl
 file target/x86_64-unknown-linux-musl/release/elymsprism
 ldd target/x86_64-unknown-linux-musl/release/elymsprism
 cargo bench --bench stack_probe
+cargo bench --bench render_core
+cargo bench --bench ansi_adapter
+cargo run --example ansi_preview -- fixtures/bundle 0 4000
 ```
