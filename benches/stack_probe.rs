@@ -5,6 +5,9 @@
 //! only answers one question: does Rust have enough headroom for the L1 and 4K
 //! performance envelopes?
 //!
+//! 320x90 / 320x120 / 960x360 are the current upstream bundle grids (dimensions
+//! only; no upstream pixels or content are read here).
+//!
 //! Run with: cargo bench --bench stack_probe
 
 use std::hint::black_box;
@@ -73,9 +76,9 @@ fn encode_ansi(frame: &[Cell], out: &mut Vec<u8>) {
 fn main() {
     let cases = [
         (160usize, 90usize),
-        (320, 180),
-        (640, 360),
-        (1280, 720),
+        (320, 90),
+        (320, 120),
+        (960, 360),
         (1920, 1080),
     ];
 

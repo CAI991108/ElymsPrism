@@ -34,7 +34,8 @@ v0 只做 L1：ANSI 半块 + 真彩（任何终端）。
 
 规则：
 
-- **只读 docs/UPSTREAM.md 与 docs/CONTRACT.md**；不要按上游目录结构写代码。
+- **本仓只读 docs/UPSTREAM.md 与 docs/CONTRACT.md**；不要按上游目录结构写代码。上游规格读取边界见 docs/UPSTREAM.md §7。
+- **上游默认只读规格**：`bundle.json` / `meta.json` / `docs/ENGINE.md` / 引擎相关 ADR 可读；帧字节、`persona/`、`assets/raw/`、其他非引擎文档、上游写入按任务授权。
 - 契约任何字段增删 → **本仓升 major** → 在 docs/UPSTREAM.md 写迁移说明 → 上游更新 docs/ENGINE.md 的钉版本。
 - **CI 不跨仓**：本仓只用 fixtures/bundle（3 帧、合成源）；任何一边单独 clone 都能跑测试。
 - 交接形态：上游 tools/funnel 产 bundle 目录 → 本仓 tools/check_bundle.py 校验 → 引擎消费。不传 URL/DB。

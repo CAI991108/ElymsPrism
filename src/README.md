@@ -32,3 +32,6 @@ cargo bench --bench stack_probe
   target; `benches/stack_probe.rs` measures the headroom.
 - **Asset scale:** multi-unit, multi-frame synthetic bundles. No upstream
   content or assets enter this repository; fixtures are synthetic.
+- **Current upstream dimensions (metadata only):** 320x90, 320x120, and
+  960x360 cells at 1 fps, 6 frames per unit. The benchmark uses synthetic
+  pixels at these dimensions; no upstream content enters this repository.
