@@ -1,0 +1,621 @@
+//! ANSI adapter acceptance tests.
+//!
+//! The decoder below understands only the subset the adapter emits: CSI CUP,
+//! true-colour SGR, U+2580, and the private sync markers. It is deliberately
+//! strict so an unknown escape sequence fails the test instead of being
+//! silently ignored.
+
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+
+use elymsprism::adapter::{AnsiAdapter, AnsiError, FrameStats};
+use elymsprism::bundle::{Bundle, Grid};
+use elymsprism::render::{Cell, Framebuffer, PlaybackState, Replayer, Rgb, Time};
+use sha2::{Digest, Sha256};
+
+fn fixture(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("fixtures")
+        .join(name)
+}
+
+fn demo() -> Bundle {
+    Bundle::load(fixture("bundle")).expect("fixtures/bundle must parse")
+}
+
+#[derive(Default)]
+struct CountingWriter {
+    bytes: Vec<u8>,
+    writes: usize,
+}
+
+impl Write for CountingWriter {
+    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        self.writes += 1;
+        self.bytes.extend_from_slice(buffer);
+        Ok(buffer.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+struct FailingWriter;
+
+impl Write for FailingWriter {
+    fn write(&mut self, _buffer: &[u8]) -> io::Result<usize> {
+        Err(io::Error::other("intentional write failure"))
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+struct Screen {
+    cols: usize,
+    rows: usize,
+    cells: Vec<Cell>,
+    cursor_x: usize,
+    cursor_y: usize,
+    fg: Option<Rgb>,
+    bg: Option<Rgb>,
+}
+
+impl Screen {
+    fn new(grid: Grid) -> Self {
+        Self {
+            cols: grid.cols as usize,
+            rows: grid.rows as usize,
+            cells: vec![Cell::BLANK; grid.cols as usize * grid.rows as usize],
+            cursor_x: 0,
+            cursor_y: 0,
+            fg: None,
+            bg: None,
+        }
+    }
+
+    fn feed(&mut self, bytes: &[u8]) {
+        let mut index = 0;
+        while index < bytes.len() {
+            if bytes[index] == 0x1b {
+                index = self.feed_escape(bytes, index);
+            } else {
+                index = self.feed_char(bytes, index);
+            }
+        }
+    }
+
+    fn feed_escape(&mut self, bytes: &[u8], start: usize) -> usize {
+        assert_eq!(bytes.get(start + 1), Some(&b'['), "expected CSI");
+        let mut end = start + 2;
+        while end < bytes.len() && !(0x40..=0x7e).contains(&bytes[end]) {
+            end += 1;
+        }
+        assert!(end < bytes.len(), "truncated CSI");
+        let params = &bytes[start + 2..end];
+        match bytes[end] {
+            b'H' => {
+                let (row, column) = parse_cup(params);
+                self.cursor_y = row - 1;
+                self.cursor_x = column - 1;
+            }
+            b'm' => self.apply_sgr(params),
+            b'h' | b'l' => {
+                assert_eq!(
+                    params, b"?2026",
+                    "only the synchronized-update mode belongs to a frame"
+                );
+            }
+            final_byte => panic!("unexpected CSI final byte: {}", final_byte as char),
+        }
+        end + 1
+    }
+
+    fn apply_sgr(&mut self, params: &[u8]) {
+        let text = std::str::from_utf8(params).expect("SGR is ASCII");
+        let mut values = text
+            .split(';')
+            .map(|value| value.parse::<u32>().expect("SGR number"));
+        while let Some(value) = values.next() {
+            match value {
+                0 => {
+                    self.fg = None;
+                    self.bg = None;
+                }
+                38 => {
+                    assert_eq!(values.next(), Some(2), "only true-colour fg");
+                    let red = values.next().expect("red") as u8;
+                    let green = values.next().expect("green") as u8;
+                    let blue = values.next().expect("blue") as u8;
+                    self.fg = Some(Rgb::new(red, green, blue));
+                }
+                48 => {
+                    assert_eq!(values.next(), Some(2), "only true-colour bg");
+                    let red = values.next().expect("red") as u8;
+                    let green = values.next().expect("green") as u8;
+                    let blue = values.next().expect("blue") as u8;
+                    self.bg = Some(Rgb::new(red, green, blue));
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn feed_char(&mut self, bytes: &[u8], start: usize) -> usize {
+        let length = utf8_len(bytes[start]);
+        let text = std::str::from_utf8(&bytes[start..start + length]).expect("valid UTF-8");
+        let glyph = text.chars().next().expect("one character");
+        let fg = self.fg.expect("glyph before foreground SGR");
+        let bg = self.bg.expect("glyph before background SGR");
+        assert!(self.cursor_y < self.rows, "cursor row out of range");
+        assert!(self.cursor_x < self.cols, "cursor column out of range");
+        let index = self.cursor_y * self.cols + self.cursor_x;
+        self.cells[index] = Cell::new(fg, bg, Some(glyph));
+        self.cursor_x += 1;
+        if self.cursor_x == self.cols {
+            self.cursor_x = 0;
+            self.cursor_y += 1;
+        }
+        start + length
+    }
+
+    fn expand_rgb(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(self.cells.len() * 6);
+        for row in self.cells.chunks_exact(self.cols) {
+            for cell in row {
+                out.extend_from_slice(&cell.fg.bytes());
+            }
+            for cell in row {
+                out.extend_from_slice(&cell.bg.bytes());
+            }
+        }
+        out
+    }
+}
+
+fn utf8_len(byte: u8) -> usize {
+    if byte < 0x80 {
+        1
+    } else if byte & 0xe0 == 0xc0 {
+        2
+    } else if byte & 0xf0 == 0xe0 {
+        3
+    } else if byte & 0xf8 == 0xf0 {
+        4
+    } else {
+        panic!("invalid UTF-8 lead byte");
+    }
+}
+
+fn parse_cup(params: &[u8]) -> (usize, usize) {
+    let text = std::str::from_utf8(params).expect("CUP is ASCII");
+    let mut values = text.split(';');
+    let row = values.next().unwrap_or("1").parse::<usize>().expect("row");
+    let column = values
+        .next()
+        .unwrap_or("1")
+        .parse::<usize>()
+        .expect("column");
+    assert!(row >= 1 && column >= 1, "CUP is 1-based");
+    (row, column)
+}
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    !needle.is_empty()
+        && haystack
+            .windows(needle.len())
+            .any(|window| window == needle)
+}
+
+fn count_subslice(haystack: &[u8], needle: &[u8]) -> usize {
+    haystack
+        .windows(needle.len())
+        .filter(|window| *window == needle)
+        .count()
+}
+
+fn ppm(width: u32, height: u32, rgb: &[u8]) -> Vec<u8> {
+    let mut out = format!("P6\n{} {}\n255\n", width, height).into_bytes();
+    out.extend_from_slice(rgb);
+    out
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    let mut out = String::with_capacity(64);
+    for byte in digest.iter() {
+        out.push_str(&format!("{:02x}", *byte));
+    }
+    out
+}
+
+fn rect(frame: &mut Framebuffer, x: u32, y: u32, width: u32, height: u32, fg: Rgb, bg: Rgb) {
+    for row in y..y + height {
+        for column in x..x + width {
+            assert!(frame.set(column, row, Cell::half_block(fg, bg)));
+        }
+    }
+}
+
+fn stage() -> Framebuffer {
+    let grid = Grid {
+        cols: 160,
+        rows: 90,
+    };
+    let mut frame = Framebuffer::new(grid);
+    frame.fill(Cell::half_block(Rgb::new(24, 28, 40), Rgb::new(8, 10, 16)));
+    rect(
+        &mut frame,
+        0,
+        64,
+        160,
+        26,
+        Rgb::new(36, 72, 48),
+        Rgb::new(12, 28, 18),
+    );
+    rect(
+        &mut frame,
+        12,
+        18,
+        34,
+        20,
+        Rgb::new(210, 90, 40),
+        Rgb::new(90, 30, 20),
+    );
+    rect(
+        &mut frame,
+        56,
+        10,
+        28,
+        30,
+        Rgb::new(60, 150, 210),
+        Rgb::new(20, 50, 80),
+    );
+    rect(
+        &mut frame,
+        96,
+        22,
+        40,
+        18,
+        Rgb::new(230, 210, 90),
+        Rgb::new(90, 80, 30),
+    );
+    rect(
+        &mut frame,
+        130,
+        14,
+        22,
+        34,
+        Rgb::new(170, 70, 190),
+        Rgb::new(60, 20, 70),
+    );
+    rect(
+        &mut frame,
+        24,
+        44,
+        20,
+        18,
+        Rgb::new(220, 220, 220),
+        Rgb::new(80, 80, 80),
+    );
+    rect(
+        &mut frame,
+        78,
+        48,
+        18,
+        14,
+        Rgb::new(120, 220, 160),
+        Rgb::new(40, 80, 60),
+    );
+    rect(
+        &mut frame,
+        110,
+        52,
+        26,
+        10,
+        Rgb::new(240, 120, 180),
+        Rgb::new(90, 40, 70),
+    );
+    rect(
+        &mut frame,
+        140,
+        40,
+        14,
+        20,
+        Rgb::new(100, 100, 240),
+        Rgb::new(40, 40, 90),
+    );
+    frame
+}
+
+#[test]
+fn fixture_frames_decode_to_the_same_ppm_sha256() {
+    let bundle = demo();
+    let unit = &bundle.units[0];
+    let player = Replayer::new(&bundle);
+    let mut adapter = AnsiAdapter::new(unit.grid);
+    let mut screen = Screen::new(unit.grid);
+    let mut writer = CountingWriter::default();
+
+    for (index, frame) in unit.frames.iter().enumerate() {
+        let framebuffer = player
+            .render(
+                &PlaybackState::new(unit.slug.as_str(), index as u32),
+                Time::ZERO,
+            )
+            .expect("render fixture frame");
+        let start = writer.bytes.len();
+        let writes_before = writer.writes;
+        let stats = adapter
+            .present(&framebuffer, &mut writer)
+            .expect("present fixture frame");
+        assert_eq!(writer.writes, writes_before + 1, "one write per frame");
+        assert_eq!(stats.bytes, writer.bytes.len() - start);
+        screen.feed(&writer.bytes[start..]);
+
+        assert_eq!(
+            screen.cells.as_slice(),
+            framebuffer.cells(),
+            "decoded cells must match source cells for {}",
+            frame.name
+        );
+        let decoded = screen.expand_rgb();
+        assert_eq!(
+            decoded, frame.rgb,
+            "decoded raster mismatch for {}",
+            frame.name
+        );
+        let rebuilt = ppm(frame.width, frame.height, &decoded);
+        assert_eq!(
+            sha256_hex(&rebuilt),
+            frame.sha256,
+            "rebuilt PPM sha256 mismatch for {}",
+            frame.name
+        );
+    }
+}
+
+#[test]
+fn content_like_160x90_frame_is_under_100_kb() {
+    let frame = stage();
+    let mut adapter = AnsiAdapter::new(frame.grid());
+    let stats = adapter.encode(&frame).expect("encode 160x90 frame");
+
+    assert!(
+        stats.bytes < 100 * 1024,
+        "160x90 first frame was {} bytes",
+        stats.bytes
+    );
+    assert_eq!(stats.dirty_cells, 160 * 90);
+    assert!(stats.runs < 160 * 90, "run-length must merge cells");
+
+    let mut screen = Screen::new(frame.grid());
+    screen.feed(adapter.bytes());
+    assert_eq!(screen.cells.as_slice(), frame.cells());
+    assert_eq!(
+        count_subslice(adapter.bytes(), "▀".as_bytes()),
+        160 * 90,
+        "every cell must use the half-block glyph"
+    );
+    assert_eq!(screen.expand_rgb(), frame.expand_rgb());
+}
+
+#[test]
+fn a_dirty_frame_repaints_only_changed_cells() {
+    let mut frame = stage();
+    let mut adapter = AnsiAdapter::new(frame.grid());
+    let mut screen = Screen::new(frame.grid());
+    let full = adapter.encode(&frame).expect("full frame");
+    screen.feed(adapter.bytes());
+
+    rect(
+        &mut frame,
+        5,
+        5,
+        5,
+        5,
+        Rgb::new(255, 30, 30),
+        Rgb::new(90, 0, 0),
+    );
+    let dirty = adapter.encode(&frame).expect("dirty frame");
+
+    assert_eq!(dirty.dirty_cells, 25);
+    assert!(
+        dirty.runs <= 5,
+        "expected one run per row, got {}",
+        dirty.runs
+    );
+    assert!(
+        dirty.bytes < 2 * 1024,
+        "dirty frame was {} bytes",
+        dirty.bytes
+    );
+    assert!(dirty.bytes < full.bytes);
+
+    screen.feed(adapter.bytes());
+    assert_eq!(screen.cells.as_slice(), frame.cells());
+    assert_eq!(screen.expand_rgb(), frame.expand_rgb());
+}
+
+#[test]
+fn an_identical_frame_is_a_no_op_update() {
+    let frame = stage();
+    let mut adapter = AnsiAdapter::new(frame.grid());
+    let first = adapter.encode(&frame).expect("first frame");
+    let second = adapter.encode(&frame).expect("second frame");
+
+    assert_eq!(second.dirty_cells, 0);
+    assert_eq!(second.runs, 0);
+    assert_eq!(second.bytes, 16, "only the two sync markers");
+    assert!(first.bytes > second.bytes);
+    assert_eq!(adapter.bytes().len(), 16);
+}
+
+#[test]
+fn a_none_glyph_falls_back_to_the_half_block() {
+    let grid = Grid { cols: 1, rows: 1 };
+    let mut frame = Framebuffer::new(grid);
+    assert!(frame.set(0, 0, Cell::new(Rgb::new(1, 2, 3), Rgb::new(4, 5, 6), None)));
+    let mut adapter = AnsiAdapter::new(grid);
+    let stats = adapter.encode(&frame).expect("encode");
+    assert_eq!(stats.dirty_cells, 1);
+    assert_eq!(count_subslice(adapter.bytes(), "▀".as_bytes()), 1);
+
+    let mut screen = Screen::new(grid);
+    screen.feed(adapter.bytes());
+    assert_eq!(screen.cells[0].glyph, Some(Cell::HALF_BLOCK));
+}
+
+#[test]
+fn adjacent_same_style_cells_share_one_sgr() {
+    let grid = Grid { cols: 4, rows: 1 };
+    let mut frame = Framebuffer::new(grid);
+    let cell = Cell::half_block(Rgb::new(10, 20, 30), Rgb::new(40, 50, 60));
+    for x in 0..4 {
+        assert!(frame.set(x, 0, cell));
+    }
+
+    let mut adapter = AnsiAdapter::new(grid);
+    let stats = adapter.encode(&frame).expect("encode run");
+    assert_eq!(stats.runs, 1);
+    assert_eq!(stats.dirty_cells, 4);
+    assert_eq!(count_subslice(adapter.bytes(), b"38;2;"), 1);
+    assert_eq!(count_subslice(adapter.bytes(), "▀".as_bytes()), 4);
+    assert!(stats.bytes < 80, "run frame was {} bytes", stats.bytes);
+}
+
+#[test]
+fn enter_and_leave_manage_fullscreen_and_cursor_once() {
+    let grid = Grid { cols: 1, rows: 1 };
+    let mut frame = Framebuffer::new(grid);
+    assert!(frame.set(0, 0, Cell::half_block(Rgb::new(1, 2, 3), Rgb::new(4, 5, 6))));
+    let mut adapter = AnsiAdapter::new(grid);
+    let mut writer = CountingWriter::default();
+
+    adapter.enter(&mut writer).expect("enter");
+    assert_eq!(writer.writes, 1);
+    assert!(adapter.is_entered());
+    assert!(contains(&writer.bytes, b"\x1b[?1049h"));
+    assert!(contains(&writer.bytes, b"\x1b[?25l"));
+    assert!(!contains(&writer.bytes, b"\x1b[?25h"));
+
+    adapter.enter(&mut writer).expect("enter again");
+    assert_eq!(writer.writes, 1, "enter is idempotent");
+
+    let start = writer.bytes.len();
+    let writes_before = writer.writes;
+    adapter
+        .present(&frame, &mut writer)
+        .expect("present one frame");
+    let frame_bytes = &writer.bytes[start..];
+    assert_eq!(writer.writes, writes_before + 1, "one write per frame");
+    assert!(frame_bytes.starts_with(b"\x1b[?2026h"));
+    assert!(frame_bytes.ends_with(b"\x1b[?2026l"));
+    assert!(!contains(frame_bytes, b"\x1b[?25l"));
+    assert!(!contains(frame_bytes, b"\x1b[?25h"));
+
+    adapter.leave(&mut writer).expect("leave");
+    assert_eq!(writer.writes, 3);
+    assert!(!adapter.is_entered());
+    assert!(contains(&writer.bytes, b"\x1b[0m"));
+    assert!(contains(&writer.bytes, b"\x1b[?25h"));
+    assert!(contains(&writer.bytes, b"\x1b[?1049l"));
+
+    adapter.leave(&mut writer).expect("leave again");
+    assert_eq!(writer.writes, 3, "leave is idempotent");
+
+    adapter.enter(&mut writer).expect("re-enter");
+    let stats = adapter.encode(&frame).expect("encode after re-enter");
+    assert_eq!(stats.dirty_cells, 1, "re-enter forces a full repaint");
+}
+
+#[test]
+fn frame_bytes_use_only_truecolor_sgr_and_half_blocks() {
+    let frame = stage();
+    let mut adapter = AnsiAdapter::new(frame.grid());
+    adapter.encode(&frame).expect("encode");
+    let bytes = adapter.bytes();
+
+    std::str::from_utf8(bytes).expect("ANSI stream must stay valid UTF-8");
+    for forbidden in [
+        b"\x1bP".as_slice(),
+        b"\x1b_G".as_slice(),
+        b"\x1b]".as_slice(),
+    ] {
+        assert!(
+            !contains(bytes, forbidden),
+            "image or OSC protocol leaked: {:?}",
+            forbidden
+        );
+    }
+    for &byte in bytes {
+        if byte == 0x1b {
+            continue;
+        }
+        assert!(
+            !byte.is_ascii_control(),
+            "unexpected control byte {byte:#04x}"
+        );
+    }
+}
+
+#[test]
+fn grid_mismatch_is_rejected_without_writing() {
+    let mut adapter = AnsiAdapter::new(Grid { cols: 2, rows: 1 });
+    let frame = Framebuffer::new(Grid { cols: 1, rows: 1 });
+    let mut writer = CountingWriter::default();
+    let error = adapter
+        .present(&frame, &mut writer)
+        .expect_err("grid mismatch must fail");
+    assert!(matches!(error, AnsiError::GridMismatch(_)));
+    assert_eq!(writer.writes, 0);
+    assert!(writer.bytes.is_empty());
+}
+
+#[test]
+fn control_glyph_is_rejected_without_writing() {
+    let grid = Grid { cols: 1, rows: 1 };
+    let mut frame = Framebuffer::new(grid);
+    assert!(frame.set(
+        0,
+        0,
+        Cell::new(Rgb::new(1, 2, 3), Rgb::new(4, 5, 6), Some('\x1b'))
+    ));
+    let mut adapter = AnsiAdapter::new(grid);
+    let mut writer = CountingWriter::default();
+    let error = adapter
+        .present(&frame, &mut writer)
+        .expect_err("control glyph must fail");
+    assert!(matches!(
+        error,
+        AnsiError::ControlGlyph { glyph: '\x1b', .. }
+    ));
+    assert_eq!(writer.writes, 0);
+    assert!(writer.bytes.is_empty());
+    assert!(adapter.bytes().is_empty());
+}
+
+#[test]
+fn a_write_failure_forces_a_full_repaint_on_retry() {
+    let frame = stage();
+    let mut adapter = AnsiAdapter::new(frame.grid());
+    let error = adapter
+        .present(&frame, &mut FailingWriter)
+        .expect_err("write must fail");
+    assert!(matches!(error, AnsiError::Io(_)));
+    let stats = adapter.encode(&frame).expect("retry encode");
+    assert_eq!(stats.dirty_cells, 160 * 90);
+}
+
+#[test]
+fn invalidate_forces_a_full_repaint() {
+    let frame = stage();
+    let mut adapter = AnsiAdapter::new(frame.grid());
+    let first: FrameStats = adapter.encode(&frame).expect("first frame");
+    adapter.invalidate();
+    let second = adapter.encode(&frame).expect("second frame");
+    assert_eq!(second.dirty_cells, first.dirty_cells);
+    assert_eq!(second.bytes, first.bytes);
+}
