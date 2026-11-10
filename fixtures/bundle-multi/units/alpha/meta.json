@@ -1,0 +1,25 @@
+{
+  "version": "2.0",
+  "slug": "alpha",
+  "kind": "pixel-frames+ppm-p6",
+  "grid": {
+    "cols": 8,
+    "rows": 4
+  },
+  "fps": 4,
+  "frames": 2,
+  "frame_pattern": "frames/%04d.ppm",
+  "pixel_format": {
+    "encoding": "ppm-p6",
+    "maxval": 255,
+    "width": 8,
+    "height": 8
+  },
+  "public": true,
+  "license": "CC0",
+  "source": {
+    "repo": "https://github.com/CAI991108/Project-Elyms",
+    "note": "synthetic (deterministic RGB ramp), generated for ElymsPrism #2"
+  },
+  "sha256": "1244d0588998e32d7fb3abff80757b12b37d19366e4608e8f4e7fb79312ff672"
+}

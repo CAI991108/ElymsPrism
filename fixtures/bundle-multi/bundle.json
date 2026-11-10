@@ -1,0 +1,34 @@
+{
+  "version": "2.0",
+  "generated_at": "2026-11-10T14:20:00+08:00",
+  "generated_by": "elymsprism/tests (synthetic fixture)",
+  "source_repo": "https://github.com/CAI991108/Project-Elyms",
+  "source_commit": null,
+  "units": [
+    {
+      "slug": "zeta",
+      "sha256": "9011e70108ed2c0d1a77f412e675cd0c5986d1a354c7fada70461991a801169f",
+      "grid": {
+        "cols": 5,
+        "rows": 3
+      },
+      "fps": 2,
+      "frames": 3,
+      "public": null,
+      "license": "self-made"
+    },
+    {
+      "slug": "alpha",
+      "sha256": "1244d0588998e32d7fb3abff80757b12b37d19366e4608e8f4e7fb79312ff672",
+      "grid": {
+        "cols": 8,
+        "rows": 4
+      },
+      "fps": 4,
+      "frames": 2,
+      "public": true,
+      "license": "CC0"
+    }
+  ],
+  "sha256": "8ace9c3b4780ad846fda5c4439e2d10585a8672f1665ba73b3d5eae385fd3da2"
+}

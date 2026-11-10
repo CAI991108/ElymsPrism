@@ -1,0 +1,25 @@
+{
+  "version": "2.0",
+  "slug": "zeta",
+  "kind": "pixel-frames+ppm-p6",
+  "grid": {
+    "cols": 5,
+    "rows": 3
+  },
+  "fps": 2,
+  "frames": 3,
+  "frame_pattern": "frames/%04d.ppm",
+  "pixel_format": {
+    "encoding": "ppm-p6",
+    "maxval": 255,
+    "width": 5,
+    "height": 6
+  },
+  "public": null,
+  "license": "self-made",
+  "source": {
+    "repo": "https://github.com/CAI991108/Project-Elyms",
+    "note": "synthetic (deterministic RGB ramp), generated for ElymsPrism #2"
+  },
+  "sha256": "9011e70108ed2c0d1a77f412e675cd0c5986d1a354c7fada70461991a801169f"
+}
