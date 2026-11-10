@@ -80,3 +80,17 @@ v0 只做 L1：ANSI 半块 + 真彩（任何终端）。
 - 契约变更：本仓升 major + UPSTREAM 迁移说明 → 上游 ENGINE.md 钉版本。
 - 引擎发布：先出单静态二进制 + 黄金测试；上游按版本号钉。
 - 上游给内容：bundle 目录；本仓只校验，不猜。
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues in this repository, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Five canonical triage roles, with the default label strings. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context — one shared `GLOSSARY.md` at the repo root and ADRs in `docs/adr/`. See `docs/agents/domain.md`.
