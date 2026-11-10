@@ -27,7 +27,9 @@
 
 ## 现在到哪了
 
-v0 的 #1–#5 已全部落地：契约解析器（#2）、纯渲染核心（#3）、ANSI 半块适配器（#4）与舞台 pane 分区（#5）；下一步待定（L2 / 输入焦点）。
+v0/L1 已完成：#1–#5 全部闭环（契约解析、纯渲染核心、ANSI 半块适配器、舞台 pane），63 个测试与 CI 通过；真实 bundle 已能按原生 320×90 播放。
+
+L1 已知边界：真实内容 1 fps；960×360 full ≈4.55 MB；字节预算口径见 [ADR-0001](docs/adr/0001-stack.md)。输入与 L2 尚未做。
 
 | 路径 | 是什么 |
 | --- | --- |
@@ -56,6 +58,16 @@ cargo run --example stage_demo -- 8
 cargo run --example ansi_play -- <bundle-dir> 0 12
 cargo build --release --target x86_64-unknown-linux-musl
 ```
+
+## 下一阶段
+
+下一阶段的决策票已经建好：
+
+- [决定：L2 第一版协议、目标终端与验收（sixel / kitty graphics）](https://github.com/CAI991108/ElymsPrism/issues/6)
+- [决定：舞台 pane 焦点与输入模型（应用层）](https://github.com/CAI991108/ElymsPrism/issues/8)
+- [契约：v3 候选字段与升级口径（逐帧时长 / 图层 / 音频 / 锚点 / 转场）](https://github.com/CAI991108/ElymsPrism/issues/10)
+
+实现票 [适配器：L2 图像表面第一版（按 #6 决策）](https://github.com/CAI991108/ElymsPrism/issues/7) 与 [应用层：pane 焦点与键鼠事件路由（按 #8 决策）](https://github.com/CAI991108/ElymsPrism/issues/9) 已建，分别阻塞在对应的决策票后面。上游资产制作仍由 Project Elyms 负责，本仓只消费契约 v2 bundle。
 
 ## 内容从哪来
 
