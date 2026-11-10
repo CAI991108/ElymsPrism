@@ -116,11 +116,12 @@ cargo run --example stage_preview -- fixtures/bundle 0 4000
 ## Performance envelope
 
 - **L1 minimum (v0):** 160x90 cells, ANSI half-block encoding under 1 ms per
-  frame, byte budget under 100 KB per frame. #4 measures 55,765 bytes
-  (3.87 bytes/cell) and 0.096 ms/frame on a synthetic content-like frame; a
-  25-cell dirty frame is 267 bytes. The budget depends on runs and dirty
-  cells; arbitrary unique-colour cells cannot reach it without lossy
-  quantization, which is out of scope.
+  frame. Budgets: steady dirty frame <= 100 KiB; full frame / scene cut <= 256 KiB.
+  #4 measures 55,765 bytes full and 267 bytes for a 25-cell dirty frame; real
+  content normalizes to about 190-238 KB full and 25-91 KB dirty. Real
+  320x90 / 320x120 / 960x360 at 1 fps use per-size budgets: full 512 KiB /
+  768 KiB / 5 MiB, dirty 160 KiB / 256 KiB / 2 MiB; multiple panes add. Larger
+  or more detailed frames go to L2; no lossy quantization.
 - **Core envelope:** 1920x1080 cells (the existing core envelope) and
   3840x1080 cells (contract-exact 4K UHD half-block, 3840x2160 pixels) at
   60 fps. This is a directional target for the pure render core, not an
