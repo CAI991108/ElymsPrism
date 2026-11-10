@@ -101,7 +101,9 @@ cargo run --example ansi_preview -- fixtures/bundle 0 4000
 
 `tests/stage_layout.rs` covers the 160x90 two-column layout (left: rendered
 unit frame, right: static text), the one-cell minimum, nested splits, clipping,
-and 960x360 / 1920x1080 synthetic canvases.
+and 960x360 / 1920x1080 synthetic canvases. stage_play loops a bundle unit
+through the stage; stage_demo is a full 160x90 synthetic animation with no bundle
+content.
 
 Composition does not compress: one adapter over the composed canvas tracks dirty
 cells across panes, and simultaneous panes add their bytes. Real 960x360 frames
@@ -111,6 +113,8 @@ that bandwidth fact.
 ```bash
 cargo test --test stage_layout
 cargo run --example stage_preview -- fixtures/bundle 0 4000
+cargo run --example stage_play -- fixtures/bundle 0 8
+cargo run --example stage_demo -- 8
 ```
 
 ## Performance envelope
