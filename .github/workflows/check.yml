@@ -7,10 +7,10 @@ on:
 
 jobs:
   contract:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Conformance — content bundle fixture
@@ -28,9 +28,9 @@ jobs:
           fi
 
   engine:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Rust 1.99.1 + musl target
         run: |
           rustup toolchain install 1.99.1 --profile minimal \
