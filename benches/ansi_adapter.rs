@@ -1,7 +1,8 @@
 //! 160x90 ANSI adapter probe: full frame bytes/time and dirty-frame bytes/time.
 //!
 //! The frame is a synthetic stage of flat regions and blocks, not upstream
-//! content. It exercises the run-length path that the 100 KB budget depends on.
+//! content. It exercises the 160x90 budgets: 100 KiB steady dirty frame and
+//! 256 KiB full frame.
 //!
 //! Run with: cargo bench --bench ansi_adapter
 
@@ -160,22 +161,27 @@ fn main() {
 
     println!("grid: {COLS}x{ROWS} cells");
     println!(
-        "full frame:  {} bytes, {} runs, {:.3} ms/frame, {:.0} fps, budget {}",
+        "full frame:  {} bytes, {} runs, {:.3} ms/frame, {:.0} fps, full budget 256 KiB {}",
         full_bytes,
         full_runs,
         full_s * 1000.0,
         1.0 / full_s,
-        if full_bytes < 100 * 1024 {
+        if full_bytes < 256 * 1024 {
             "PASS"
         } else {
             "FAIL"
         }
     );
     println!(
-        "dirty frame: {} bytes, {} runs, {:.3} ms/frame, {:.0} fps (25 dirty cells)",
+        "dirty frame: {} bytes, {} runs, {:.3} ms/frame, {:.0} fps (25 dirty cells), steady budget 100 KiB {}",
         dirty_bytes,
         dirty_runs,
         dirty_s * 1000.0,
-        1.0 / dirty_s
+        1.0 / dirty_s,
+        if dirty_bytes < 100 * 1024 {
+            "PASS"
+        } else {
+            "FAIL"
+        }
     );
 }

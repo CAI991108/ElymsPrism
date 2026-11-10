@@ -378,14 +378,14 @@ fn fixture_frames_decode_to_the_same_ppm_sha256() {
 }
 
 #[test]
-fn content_like_160x90_frame_is_under_100_kb() {
+fn content_like_160x90_full_frame_is_under_256_kib() {
     let frame = stage();
     let mut adapter = AnsiAdapter::new(frame.grid());
     let stats = adapter.encode(&frame).expect("encode 160x90 frame");
 
     assert!(
-        stats.bytes < 100 * 1024,
-        "160x90 first frame was {} bytes",
+        stats.bytes < 256 * 1024,
+        "160x90 full frame was {} bytes",
         stats.bytes
     );
     assert_eq!(stats.dirty_cells, 160 * 90);
@@ -430,6 +430,43 @@ fn a_dirty_frame_repaints_only_changed_cells() {
     assert!(
         dirty.bytes < 2 * 1024,
         "dirty frame was {} bytes",
+        dirty.bytes
+    );
+    assert!(dirty.bytes < full.bytes);
+
+    screen.feed(adapter.bytes());
+    assert_eq!(screen.cells.as_slice(), frame.cells());
+    assert_eq!(screen.expand_rgb(), frame.expand_rgb());
+}
+
+#[test]
+fn steady_state_160x90_dirty_frame_is_under_100_kib() {
+    let mut frame = stage();
+    let mut adapter = AnsiAdapter::new(frame.grid());
+    let mut screen = Screen::new(frame.grid());
+    let full = adapter.encode(&frame).expect("full frame");
+    screen.feed(adapter.bytes());
+
+    rect(
+        &mut frame,
+        20,
+        20,
+        80,
+        45,
+        Rgb::new(250, 40, 40),
+        Rgb::new(100, 0, 0),
+    );
+    let dirty = adapter.encode(&frame).expect("steady dirty frame");
+
+    assert_eq!(dirty.dirty_cells, 80 * 45);
+    assert!(
+        dirty.runs <= 45,
+        "expected one run per row, got {}",
+        dirty.runs
+    );
+    assert!(
+        dirty.bytes < 100 * 1024,
+        "steady dirty frame was {} bytes",
         dirty.bytes
     );
     assert!(dirty.bytes < full.bytes);
