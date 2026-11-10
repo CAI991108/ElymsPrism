@@ -103,7 +103,9 @@ cargo run --example ansi_preview -- fixtures/bundle 0 4000
 unit frame, right: static text), the one-cell minimum, nested splits, clipping,
 and 960x360 / 1920x1080 synthetic canvases. stage_play loops a bundle unit
 through the stage; stage_demo is a full 160x90 synthetic animation with no bundle
-content.
+content. ansi_play plays one bundle unit at its native cell size; the terminal
+must be at least unit.grid.cols by unit.grid.rows, so 320x90 and 320x120 fit a
+typical terminal while 960x360 does not.
 
 Composition does not compress: one adapter over the composed canvas tracks dirty
 cells across panes, and simultaneous panes add their bytes. Real 960x360 frames
@@ -115,6 +117,7 @@ cargo test --test stage_layout
 cargo run --example stage_preview -- fixtures/bundle 0 4000
 cargo run --example stage_play -- fixtures/bundle 0 8
 cargo run --example stage_demo -- 8
+cargo run --example ansi_play -- <bundle-dir> 0 12
 ```
 
 ## Performance envelope

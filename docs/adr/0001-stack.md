@@ -226,4 +226,5 @@ cargo run --example ansi_preview -- fixtures/bundle 0 4000
 cargo run --example stage_preview -- fixtures/bundle 0 4000
 cargo run --example stage_play -- fixtures/bundle 0 8
 cargo run --example stage_demo -- 8
+cargo run --example ansi_play -- <bundle-dir> 0 12
 ```
