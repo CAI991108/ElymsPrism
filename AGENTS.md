@@ -37,7 +37,7 @@ v0 只做 L1：ANSI 半块 + 真彩（任何终端）。
 - **本仓只读 docs/UPSTREAM.md 与 docs/CONTRACT.md**；不要按上游目录结构写代码。上游规格读取边界见 docs/UPSTREAM.md §7。
 - **上游默认只读规格**：`bundle.json` / `meta.json` / `docs/ENGINE.md` / 引擎相关 ADR 可读；帧字节、`persona/`、`assets/raw/`、其他非引擎文档、上游写入按任务授权。
 - 契约任何字段增删 → **本仓升 major** → 在 docs/UPSTREAM.md 写迁移说明 → 上游更新 docs/ENGINE.md 的钉版本。
-- **CI 不跨仓**：本仓只用 fixtures/bundle（3 帧、合成源）；任何一边单独 clone 都能跑测试。
+- **CI 不跨仓**：本仓只用 `fixtures/` 下的合成源夹具（`bundle` 3 帧；`bundle-multi` 2 单元 5 帧）；任何一边单独 clone 都能跑测试。
 - 交接形态：上游 tools/funnel 产 bundle 目录 → 本仓 tools/check_bundle.py 校验 → 引擎消费。不传 URL/DB。
 - 版本：上游钉引擎版本；引擎不依赖上游的任何东西。
 
@@ -73,7 +73,7 @@ v0 只做 L1：ANSI 半块 + 真彩（任何终端）。
 
 1. **先写文件 + commit，再回复**；回复里不出现「下面执行」；收尾跑 git status --short。
 2. 小步提交；契约、夹具、检查器同步改。
-3. python3 tools/check_bundle.py fixtures/bundle 与 cargo test 必须通过。
+3. `python3 tools/check_bundle.py fixtures/bundle`、`python3 tools/check_bundle.py fixtures/bundle-multi` 与 `cargo test` 必须通过。
 4. 不新增 v2 之外的字段；不静默回退；错误信息要指出**具体哪一处**。
 5. 素材不进 git；src/ 已按 #1 的 Rust 栈落地（#2–#5 在此扩展）。
 6. 不把「看过」当「采纳」；不把「提议」当「已定」。

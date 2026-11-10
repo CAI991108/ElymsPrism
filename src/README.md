@@ -17,11 +17,36 @@ Output: `target/x86_64-unknown-linux-musl/release/elymsprism`.
 ## Checks
 
 ```bash
-cargo fmt --check
+cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
 cargo test
+python3 tools/check_bundle.py fixtures/bundle
+python3 tools/check_bundle.py fixtures/bundle-multi
 cargo bench --bench stack_probe
 ```
+
+## Bundle parser (#2)
+
+`src/bundle/` is the strict contract-v2 reader:
+
+- exact keys, duplicate keys rejected, unknown contract major rejected;
+- integer fields stay integers (`frames: 3.0` is an error);
+- `public` is a three-state enum (`true` / `false` / `null`);
+- `bundle.json` and every `units/<slug>/meta.json` are cross-checked;
+- frames are strict PPM P6 (`maxval == 255`, exact `width * height * 3` raster);
+- unit and bundle SHA-256 follow CONTRACT.md §5.
+
+Library entry point: `elymsprism::bundle::Bundle::load(path)`.
+
+The CLI exposes the same reader:
+
+```bash
+cargo run -- check fixtures/bundle
+cargo run -- check fixtures/bundle-multi
+```
+
+Successful output is line-for-line identical to `tools/check_bundle.py`;
+CI diffs the two. Bad bundles fail with `FAIL: <location>: <reason>` and exit 1.
 
 ## Performance envelope
 

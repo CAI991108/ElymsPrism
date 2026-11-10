@@ -13,8 +13,10 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Conformance — content bundle fixture
-        run: python tools/check_bundle.py fixtures/bundle
+      - name: Conformance — content bundle fixtures
+        run: |
+          python tools/check_bundle.py fixtures/bundle
+          python tools/check_bundle.py fixtures/bundle-multi
       - name: Negative check — a tampered bundle must be rejected
         run: |
           tmp=$(mktemp -d)
@@ -43,6 +45,14 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
       - name: Test
         run: cargo test
+      - name: Parser/checker summary parity
+        run: |
+          cargo build
+          for bundle in fixtures/bundle fixtures/bundle-multi; do
+            target/debug/elymsprism check "$bundle" > /tmp/rust-summary.txt
+            python3 tools/check_bundle.py "$bundle" > /tmp/python-summary.txt
+            diff -u /tmp/python-summary.txt /tmp/rust-summary.txt
+          done
       - name: Static build
         run: cargo build --release --target x86_64-unknown-linux-musl
       - name: Verify static binary

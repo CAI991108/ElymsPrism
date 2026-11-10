@@ -55,7 +55,7 @@
 
 ## 6. CI 不跨仓
 
-本仓的 CI 只用 `fixtures/bundle/`（3 帧、合成源、约 3 KB）。
+本仓的 CI 只用 `fixtures/` 下的合成源夹具：`fixtures/bundle`（1 单元 3 帧）与 `fixtures/bundle-multi`（2 单元 5 帧）。
 **任何一边单独 clone 都能跑测试** —— 这条不为了优雅，为了断网、换机、上游私有化时本仓还能验证。
 
 ## 7. Agent 读取上游的边界（2026-11-10 约定）
