@@ -6,11 +6,15 @@
 pub mod adapter;
 pub mod bundle;
 pub mod render;
+pub mod stage;
 
 pub use adapter::{AnsiAdapter, AnsiError, FrameStats};
 pub use bundle::{Bundle, Error as BundleError, Frame, Grid, PixelFormat, Public, Source, Unit};
 pub use render::{
     Cell, Framebuffer, GridMismatch, Layer, PlaybackState, ReplayError, Replayer, Rgb, Time,
+};
+pub use stage::{
+    Axis, BorderStyle, Layout, LayoutError, PaneId, PaneSpec, PaneView, Ratio, Rect, Stage,
 };
 
 /// Crate version, sourced from `Cargo.toml`.
