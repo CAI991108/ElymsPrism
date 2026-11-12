@@ -1,9 +1,9 @@
 //! ANSI adapter acceptance tests.
 //!
 //! The decoder below understands only the subset the adapter emits: CSI CUP,
-//! true-colour SGR, U+2580, and the private sync markers. It is deliberately
-//! strict so an unknown escape sequence fails the test instead of being
-//! silently ignored.
+//! true-colour SGR, U+2580 or a space, and the private sync markers. It is
+//! deliberately strict so an unknown escape sequence fails the test instead of
+//! being silently ignored.
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -355,12 +355,17 @@ fn fixture_frames_decode_to_the_same_ppm_sha256() {
         assert_eq!(stats.bytes, writer.bytes.len() - start);
         screen.feed(&writer.bytes[start..]);
 
-        assert_eq!(
-            screen.cells.as_slice(),
-            framebuffer.cells(),
-            "decoded cells must match source cells for {}",
-            frame.name
-        );
+        for (decoded, source) in screen.cells.iter().zip(framebuffer.cells()) {
+            assert_eq!(decoded.fg, source.fg, "fg mismatch for {}", frame.name);
+            assert_eq!(decoded.bg, source.bg, "bg mismatch for {}", frame.name);
+            if source.fg != source.bg {
+                assert_eq!(
+                    decoded.glyph, source.glyph,
+                    "two-tone glyph mismatch for {}",
+                    frame.name
+                );
+            }
+        }
         let decoded = screen.expand_rgb();
         assert_eq!(
             decoded, frame.rgb,
@@ -375,6 +380,33 @@ fn fixture_frames_decode_to_the_same_ppm_sha256() {
             frame.name
         );
     }
+}
+
+#[test]
+fn uniform_cells_use_spaces_for_terminal_alpha() {
+    let grid = Grid { cols: 4, rows: 1 };
+    let background = Rgb::new(30, 30, 46);
+    let mut frame = Framebuffer::new(grid);
+    for x in 0..4 {
+        assert!(frame.set(x, 0, Cell::half_block(background, background)));
+    }
+
+    let mut adapter = AnsiAdapter::new(grid);
+    let stats = adapter.encode(&frame).expect("encode uniform cells");
+    assert_eq!(stats.dirty_cells, 4);
+    assert_eq!(
+        count_subslice(adapter.bytes(), "▀".as_bytes()),
+        0,
+        "uniform cells must not paint an opaque half-block"
+    );
+
+    let mut screen = Screen::new(grid);
+    screen.feed(adapter.bytes());
+    assert_eq!(screen.expand_rgb(), frame.expand_rgb());
+    assert!(
+        screen.cells.iter().all(|cell| cell.glyph == Some(' ')),
+        "uniform cells should decode as spaces"
+    );
 }
 
 #[test]

@@ -1,9 +1,11 @@
 //! ANSI half-block surface adapter for L1.
 //!
 //! The adapter is the only place that knows about terminal bytes. It encodes a
-//! Framebuffer as true-colour SGR plus a glyph (U+2580 for replayed bundle
-//! frames), repainting only dirty cells and merging adjacent equal cells into
-//! runs.
+//! Framebuffer as true-colour SGR plus a glyph: U+2580 for two-tone cells and a
+//! space for uniform cells. Spaces matter for native terminal transparency:
+//! a half-block painted in the same colour as its background is still opaque
+//! ink, so it blocks alpha/blur instead of letting it show through. The adapter
+//! repaints only dirty cells and merges adjacent equal cells into runs.
 //!
 //! Frame bytes are wrapped in DECSET 2026 synchronized-update markers;
 //! terminals that do not support the mode ignore it.
@@ -208,6 +210,12 @@ impl AnsiAdapter {
                             glyph,
                         });
                     }
+                    // A uniform cell has nothing for the half-block to
+                    // separate. A space leaves only the background colour,
+                    // which terminal alpha modes (e.g. foot's
+                    // alpha-mode=matching) can make translucent. A half-block
+                    // would paint opaque foreground ink and produce stripes.
+                    _ if style.fg == style.bg => ' ',
                     Some(glyph) => glyph,
                     None => Cell::HALF_BLOCK,
                 };

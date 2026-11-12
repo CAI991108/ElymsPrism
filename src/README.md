@@ -77,7 +77,11 @@ cargo bench --bench render_core
 - `AnsiAdapter::present` encodes one frame and calls `write_all` once; frame bytes are wrapped in DECSET 2026 sync markers;
 - only dirty cells are emitted; adjacent dirty cells with the same fg/bg/glyph share one SGR and a glyph run;
 - `AnsiAdapter::leave` resets SGR, shows the cursor, and restores the screen;
-- L1 frames use 24-bit true-colour SGR plus U+2580; a printable custom glyph is emitted as-is, and control-character glyphs are rejected;
+- L1 frames use 24-bit true-colour SGR plus U+2580 for two-tone cells; uniform
+  cells emit a space with the shared colour. The space is what lets native
+  terminal alpha/blur show through: a half-block painted in the same colour as
+  its background is still opaque ink. A printable custom glyph is emitted as-is,
+  and control-character glyphs are rejected;
 - no sixel, kitty graphics, or OSC is emitted.
 
 The adapter test decodes the ANSI subset back to RGB and rebuilds the fixture
