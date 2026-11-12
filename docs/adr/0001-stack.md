@@ -21,7 +21,7 @@
 - 终极目标是 **4K / 60 fps**；Rust 的零 GC、无运行时和可预测延迟比“少装一点工具链”更重要；
 - 上游资产的单元可能更高清、帧数可能更多。**160×90 只是 L1 终端的最小测试，不是唯一的性能目标。**
 
-2026-11-10 只读规格授权后，本 ADR 读取了上游 `assets/bundles/chatbox-2026-11-10/bundle.json`、三个 `units/*/meta.json` 与 `docs/ENGINE.md`；没有直接查看帧像素，只通过本仓 `tools/check_bundle.py` 读取帧字节做交接摘要校验；没有读取 `persona/`、`assets/raw/` 或 `work/nte_extract/`，也没有复制内容。当前真实 bundle 是 **3 单元 / 18 帧**，grid 为 **320×90、320×120、960×360 cells**（HD 单元为 960×720 像素），fps 为 1。性能标准按**参数化信封**定义，真实规模以 bundle 的 `grid` / `frames` 为准；合成夹具只使用尺寸，不使用上游像素。上游访问边界见 [docs/UPSTREAM.md](../UPSTREAM.md) §7，审计见下文。
+2026-11-10 只读规格授权后，本 ADR 读取了上游 `assets/bundles/chatbox-2026-11-10/bundle.json`、三个 `units/*/meta.json` 与 `docs/ENGINE.md`；没有直接查看帧像素，只通过本仓 `tools/check_bundle.py` 读取帧字节做交接摘要校验；没有读取 `persona/`、`assets/raw/` 或 `work/nte_extract/`，也没有复制内容。2026-11-10 的真实 bundle 是 **3 单元 / 18 帧**，grid 为 **320×90、320×120、960×360 cells**（HD 单元为 960×720 像素），fps 为 1；2026-11-12 的基线已更新，见下文「上游基线更新（2026-11-12）」。性能标准按**参数化信封**定义，真实规模以 bundle 的 `grid` / `frames` 为准；合成夹具只使用尺寸，不使用上游像素。上游访问边界见 [docs/UPSTREAM.md](../UPSTREAM.md) §7，审计见下文。
 
 ## 决策
 
@@ -52,10 +52,12 @@ cargo build --release --target x86_64-unknown-linux-musl
 | 层级 | 画布 | 目标 | 当前状态 |
 | --- | --- | --- | --- |
 | **L1 最小** | 160×90 cells | ANSI 编码 <1 ms/帧；稳态脏帧 ≤100 KiB，全帧/场景切换 ≤256 KiB | 合成全帧 55,765 B；真实内容按格折算约 190–238 KB；25-cell 脏帧 267 B；见下「字节预算口径」 |
-| **真实资产尺寸** | 320×90 / 320×120 / 960×360 cells | 1 fps；per-size 字节预算见下 | 实测 full 0.46 / 0.61 / 4.55 MB；dirty 50–127 / 125–242 / 1.09–1.60 MB；编码 full 0.55 / 0.75 / 7.16 ms |
+| **真实资产尺寸（2026-11-10）** | 320×90 / 320×120 / 960×360 cells | 1 fps；per-size 字节预算见下 | 实测 full 0.46 / 0.61 / 4.55 MB；dirty 50–127 / 125–242 / 1.09–1.60 MB；编码 full 0.55 / 0.75 / 7.16 ms |
 | **Core / 4K（仓内信封）** | 1920×1080 cells（1920×2160 像素，半块） | 纯核心 60 fps，即 ≤16.67 ms/帧 | 合成 fill 1.737 ms/帧 ≈ 576 fps，约 9.6× 余量 |
 | **4K UHD 半块（契约精确）** | 3840×1080 cells（3840×2160 像素） | 纯核心 60 fps，即 ≤16.67 ms/帧 | #3 render_into 6.496 ms/帧 ≈ 154 fps，约 2.6× 余量 |
 | **4K ANSI** | 1920×1080 cells（仓内信封口径） | **不是 L1 终端目标** | 最坏情况 63.604 ms/帧、约 72.0 MiB（75.5 MB）/帧；受输出带宽限制 |
+
+注（2026-11-12）：960×360 单元已取消；当前资产为 160×90/30fps 动画、320×90/120 与 550×336/240 的 1fps 姿态、以及 160×90 键色 cutout。上表 960×360 行保留为 2026-11-10 的历史测量，不代表当前资产；550×336 尚无 ANSI 实测。
 
 **为什么把 4K ANSI 单独列出来：** 4K 半块画布有 2,073,600 个 cell；即使压到 7 B/cell，一帧也有约 14.5 MB，60 fps 就是约 870 MB/s。这不是终端能承受的路径。4K / 60 fps 的目标落在**纯核心**和后续表面（L2/L3/L4），不是 L1 ANSI。L1 只对 160×90 负责。
 
@@ -139,7 +141,7 @@ grid             cells    encode ms        fps  bytes/frame        MiB/s    fill
 读法：
 
 - **160×90：0.442 ms/帧**，低于 1 ms；最坏情况 524,434 B/帧，**高于 100 KB**。这是预期的：这里故意用最笨的逐 cell 编码来测 CPU 上限；#4 的 dirty cell + 游程已在内容型 160×90 帧上压到 55,765 B。
-- **真实资产尺寸：320×90 0.876 ms、320×120 1.166 ms、960×360 10.552 ms**。320×120 已超过 1 ms，说明 1 ms 只属于 L1 的 160×90，不能外推到所有画布；960×360 在 60 fps 的 CPU 上限（16.67 ms）内，但最坏情况约 12.0 MiB/帧的输出对终端不现实，当前资产是 1 fps，实际压力很小。
+- **真实资产尺寸（2026-11-10）：320×90 0.876 ms、320×120 1.166 ms、960×360 10.552 ms**。320×120 已超过 1 ms，说明 1 ms 只属于 L1 的 160×90，不能外推到所有画布；960×360 在 60 fps 的 CPU 上限（16.67 ms）内，但最坏情况约 12.0 MiB/帧的输出对终端不现实。2026-11-10 的资产是 1 fps；2026-11-12 的动画是 160×90/30fps，见「上游基线更新（2026-11-12）」。
 - **4K 核心 fill：1.737 ms/帧 ≈ 576 fps**，相对 60 fps 有约 9.6× 余量。这是合成 fill 的证据；真实核心 API 的复测见下一节。
 - **4K ANSI：63.604 ms/帧 ≈ 15.7 fps**，输出约 72.0 MiB（75.5 MB）/帧。这不是 Rust 的问题，是字节输出带宽；所以不要把 4K / 60 fps 绑在 L1 ANSI 上。
 - 编码循环按每个 case 约 50M cells 取迭代数（160×90 ≈ 3,472 帧，960×360 ≈ 144 帧，4K ≈ 24 帧），fill 循环约 500M cells；表中的 ms / fps 是稳态每帧值。
@@ -174,7 +176,7 @@ grid             cells    encode ms        fps  bytes/frame        MiB/s    fill
 - 求解器把 ratio clamp 到最小尺寸，放不下时返回错误，不生成 0 格 pane；
 - `Stage` 拥有一块根 `Framebuffer`，`PaneView` 是裁剪到 pane 的本地视图；
 - 160×90 两栏（左：单元帧；右：静态文本）通过；160×90 最小 pane 1 格；嵌套切分与 960×360 / 1920×1080 合成画布通过；
-- 组合不压缩：960×360 真实 full 4.55 MB / dirty 1.1–1.6 MB，多 pane 相加；布局不改变这个带宽事实。真实测量见 #4。
+- 组合不压缩：960×360 的历史测量是 full 4.55 MB / dirty 1.1–1.6 MB，多 pane 相加；布局不改变这个带宽事实。真实测量见 #4；该单元在 2026-11-12 已取消。
 
 ### 上游只读审计（2026-11-10）
 
@@ -186,6 +188,14 @@ grid             cells    encode ms        fps  bytes/frame        MiB/s    fill
 - 目录名清单（`work/`、`tools/`、`docs/`、`assets/bundles/`；只列名字）
 
 只读取 manifest / meta / engine 文档与目录名；未直接查看 PPM 像素内容；`check_bundle.py` 为交接校验读取了帧字节并计算 SHA-256，只输出 `3 unit(s), 18 frame(s), contract 2.0` 的摘要，全部单元 OK；未打印 / 复制像素。未读取 `persona/`、`assets/raw/`、`work/nte_extract/`，未复制内容。上游写入：无。边界见 [docs/UPSTREAM.md](../UPSTREAM.md) §7。
+
+### 上游基线更新（2026-11-12）
+
+读取的规格路径：`assets/bundles/*/bundle.json`（13 个）、`units/*/meta.json`（27 个）、`docs/ENGINE.md`、`docs/spec/060-playback-format.md`；用 `tools/check_bundle.py` 对 13 个 bundle 做交接校验，只读摘要。
+
+结果：13 bundles / 27 units / 740 frames / 116.6 MiB（122,238,300 B）；contract 2.0；全部 `public: true`；13/13 通过 checker。动画 160×90 / 30fps（6 段、315 个独特帧）；姿态 320×90/120、550×336/240 共 92 帧（1fps）；cutout 6 单元；chatbox 3 单元 18 帧。960×360 已取消，当前最大 550×336。所有 `source_commit` 为 null，`license` 为 `unlicensed`；前者影响可追溯，后者影响发布口径。
+
+未读取帧像素；未读取 `persona/`、`assets/raw/`、`work/nte_extract/`；未写上游。上表的 960×360 行保留为 2026-11-10 的历史测量，不代表当前资产；550×336 尚无 ANSI 实测。
 
 ## 后果
 
@@ -201,13 +211,13 @@ grid             cells    encode ms        fps  bytes/frame        MiB/s    fill
 - 工具链实际占用约 863 MiB（rustup 用户级）；编译和静态 target 比 Go/C 多一步。
 - 4K ANSI 是输出带宽瓶颈，不可能作为终端 60 fps 路径；后续表面必须换 transport 或压缩。
 - #2 引入 `serde_json` 后要自己补严格性：未知字段、重复键、三态 `public`、整数/浮点区分。AC 不能只依赖 `deny_unknown_fields`。
-- 上游当前尺寸已知（3 单元 / 18 帧，最大 960×360 cells），但仍可能变化；性能夹具按参数化 grid/frames 合成，不使用上游像素。
+- 2026-11-10 的上游尺寸是 3 单元 / 18 帧，最大 960×360 cells；2026-11-12 已变为 13 bundles / 27 units / 740 frames，最大 550×336，见「上游基线更新（2026-11-12）」。性能夹具按参数化 grid/frames 合成，不使用上游像素。
 
 后续：
 
 - **#2**：加 `serde` / `serde_json` / `sha2`；严格解析 + 多单元合成夹具（至少两单元，覆盖索引/排序/摘要）。
 - **#3（已完成）**：真实 framebuffer 类型已复测 4K 60 fps（见「渲染核心 4K 复测」）；热路径用 `render_into` 复用缓冲。
-- **#4（已完成）**：ANSI 半块适配器落地；160×90 稳态脏帧 ≤100 KiB、全帧 ≤256 KiB；真实 320/960 per-size 预算见「字节预算口径」。
+- **#4（已完成）**：ANSI 半块适配器落地；160×90 稳态脏帧 ≤100 KiB、全帧 ≤256 KiB；2026-11-10 的 320/960 per-size 预算见「字节预算口径」。
 - **#5（已完成）**：舞台 pane 分区落地；160×90 两栏、最小 1 格、960×360 / 1920×1080 大画布测试通过；见「舞台 pane 分区」。
 
 ## 验证命令汇总

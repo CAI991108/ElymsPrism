@@ -101,16 +101,16 @@ cargo run --example ansi_preview -- fixtures/bundle 0 4000
 
 `tests/stage_layout.rs` covers the 160x90 two-column layout (left: rendered
 unit frame, right: static text), the one-cell minimum, nested splits, clipping,
-and 960x360 / 1920x1080 synthetic canvases. stage_play loops a bundle unit
-through the stage; stage_demo is a full 160x90 synthetic animation with no bundle
-content. ansi_play plays one bundle unit at its native cell size; the terminal
-must be at least unit.grid.cols by unit.grid.rows, so 320x90 and 320x120 fit a
-typical terminal while 960x360 does not.
+and historical 960x360 / 1920x1080 synthetic canvases. stage_play loops a bundle
+unit through the stage; stage_demo is a full 160x90 synthetic animation with no
+bundle content. ansi_play plays one bundle unit at its native cell size; the
+terminal must be at least unit.grid.cols by unit.grid.rows, so 320x90/120 need a
+large terminal and 550x336 does not fit a typical terminal.
 
 Composition does not compress: one adapter over the composed canvas tracks dirty
-cells across panes, and simultaneous panes add their bytes. Real 960x360 frames
-measured 4.55 MB full and 1.1-1.6 MB dirty (see issue #4); layout does not change
-that bandwidth fact.
+cells across panes, and simultaneous panes add their bytes. The historical
+960x360 measurement (4.55 MB full, 1.1-1.6 MB dirty) remains in ADR-0001; that
+unit is no longer current. Layout does not change the bandwidth fact.
 
 ```bash
 cargo test --test stage_layout
@@ -126,9 +126,11 @@ cargo run --example ansi_play -- <bundle-dir> 0 12
   frame. Budgets: steady dirty frame <= 100 KiB; full frame / scene cut <= 256 KiB.
   #4 measures 55,765 bytes full and 267 bytes for a 25-cell dirty frame; real
   content normalizes to about 190-238 KB full and 25-91 KB dirty. Real
-  320x90 / 320x120 / 960x360 at 1 fps use per-size budgets: full 512 KiB /
-  768 KiB / 5 MiB, dirty 160 KiB / 256 KiB / 2 MiB; multiple panes add. Larger
-  or more detailed frames go to L2; no lossy quantization.
+  320x90 / 320x120 at 1 fps use per-size budgets: full 512 KiB / 768 KiB,
+  dirty 160 KiB / 256 KiB; multiple panes add. The historical 960x360 row
+  (5 MiB full / 2 MiB dirty) remains in ADR-0001 but that unit is no longer
+  current. The largest current pose unit is 550x336 at 1 fps; larger or more
+  detailed frames go to L2; no lossy quantization.
 - **Core envelope:** 1920x1080 cells (the existing core envelope) and
   3840x1080 cells (contract-exact 4K UHD half-block, 3840x2160 pixels) at
   60 fps. This is a directional target for the pure render core, not an
@@ -137,6 +139,9 @@ cargo run --example ansi_play -- <bundle-dir> 0 12
   fill/ANSI probe.
 - **Asset scale:** multi-unit, multi-frame synthetic bundles. No upstream
   content or assets enter this repository; fixtures are synthetic.
-- **Current upstream dimensions (metadata only):** 320x90, 320x120, and
-  960x360 cells at 1 fps, 6 frames per unit. The benchmark uses synthetic
-  pixels at these dimensions; no upstream content enters this repository.
+- **Current upstream dimensions (metadata only, 2026-11-12):** 13 bundles /
+  27 units / 740 frames. Animated units are 160x90 at 30 fps (6 clips, 315
+  unique frames); pose units are 320x90, 320x120, 550x336, and 550x240 at
+  1 fps; cutout units are 160x90 keyed versions. The former 960x360 unit was
+  removed. The benchmark uses synthetic pixels at these dimensions; no upstream
+  content enters this repository.
