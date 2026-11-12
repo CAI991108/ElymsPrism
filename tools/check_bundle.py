@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Content bundle conformance checker (CONTRACT.md v2). Standard library only.
+"""Content bundle conformance checker (CONTRACT.md v2 + v3). Standard library only.
 
 Usage:  python tools/check_bundle.py <bundle-dir>
 Exit 0 = conformant. Anything else = first failure, reported, nothing repaired.
@@ -11,19 +11,27 @@ import os
 import re
 import sys
 
-SUPPORTED_MAJOR = {"2"}
+SUPPORTED_MAJOR = {"2", "3"}
 
 BUNDLE_KEYS = {"version", "generated_at", "generated_by", "source_repo",
                "source_commit", "units", "sha256"}
 INDEX_KEYS = {"slug", "sha256", "grid", "fps", "frames", "public", "license"}
-META_KEYS = {"version", "slug", "kind", "grid", "fps", "frames", "frame_pattern",
-             "pixel_format", "public", "license", "source", "sha256"}
+META_KEYS_COMMON = {"version", "slug", "kind", "grid", "fps", "frames",
+                    "frame_pattern", "pixel_format", "public", "license",
+                    "source", "sha256"}
+META_KEYS = {
+    "2": META_KEYS_COMMON,
+    # v3 adds the mandatory transparency declaration (CONTRACT §3.1).
+    "3": META_KEYS_COMMON | {"transparency"},
+}
 PIXEL_KEYS = {"encoding", "maxval", "width", "height"}
 SOURCE_KEYS = {"repo", "note"}
+TRANSPARENCY_KEYS = {"none": {"mode"}, "key": {"mode", "color"}}
 
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 FRAME_RE = re.compile(r"^([0-9]{4})\.ppm$")
+COLOR_RE = re.compile(r"^#[0-9A-F]{6}$")
 
 
 class Fail(Exception):
@@ -56,6 +64,7 @@ def check_version(v, where):
     if major not in SUPPORTED_MAJOR:
         die("%s: contract %s not supported (this build supports %s)"
             % (where, v, ", ".join(sorted(SUPPORTED_MAJOR))))
+    return major
 
 
 def check_hex(v, where):
@@ -144,9 +153,23 @@ def check_unit_index(idx, where):
     return slug
 
 
-def check_unit_meta(meta, slug, where):
-    exact_keys(meta, META_KEYS, where)
+def check_transparency(value, where):
+    if not isinstance(value, dict):
+        die("%s: expected object, got %s" % (where, type(value).__name__))
+    mode = value.get("mode")
+    if mode not in TRANSPARENCY_KEYS:
+        die("%s.mode: expected 'none' or 'key', got %r" % (where, mode))
+    exact_keys(value, TRANSPARENCY_KEYS[mode], where)
+    if mode == "key" and not COLOR_RE.match(value["color"]):
+        die("%s.color: expected uppercase '#RRGGBB', got %r" % (where, value["color"]))
+
+
+def check_unit_meta(meta, slug, where, major, bundle_version):
+    exact_keys(meta, META_KEYS[major], where)
     check_version(meta["version"], where + ".version")
+    if meta["version"] != bundle_version:
+        die("%s.version: %r does not match bundle.version %r"
+            % (where, meta["version"], bundle_version))
     if meta["slug"] != slug:
         die("%s.slug: %r does not match directory %r" % (where, meta["slug"], slug))
     if meta["kind"] != "pixel-frames+ppm-p6":
@@ -156,13 +179,15 @@ def check_unit_meta(meta, slug, where):
     if not is_int(meta["frames"]) or meta["frames"] <= 0:
         die("%s.frames: expected positive integer" % where)
     if meta["frame_pattern"] != "frames/%04d.ppm":
-        die("%s.frame_pattern: contract 2 allows only 'frames/%%04d.ppm'" % where)
+        die("%s.frame_pattern: contract %s allows only 'frames/%%04d.ppm'"
+            % (where, major))
     pf = meta["pixel_format"]
     exact_keys(pf, PIXEL_KEYS, where + ".pixel_format")
     if pf["encoding"] != "ppm-p6":
-        die("%s.pixel_format.encoding: contract 2 allows only 'ppm-p6'" % where)
+        die("%s.pixel_format.encoding: contract %s allows only 'ppm-p6'"
+            % (where, major))
     if pf["maxval"] != 255:
-        die("%s.pixel_format.maxval: contract 2 allows only 255" % where)
+        die("%s.pixel_format.maxval: contract %s allows only 255" % (where, major))
     if pf["width"] != meta["grid"]["cols"]:
         die("%s.pixel_format.width: must equal grid.cols" % where)
     if pf["height"] != meta["grid"]["rows"] * 2:
@@ -172,6 +197,8 @@ def check_unit_meta(meta, slug, where):
     if not isinstance(meta["license"], str) or not meta["license"]:
         die("%s.license: expected non-empty string" % where)
     exact_keys(meta["source"], SOURCE_KEYS, where + ".source")
+    if major == "3":
+        check_transparency(meta["transparency"], where + ".transparency")
     check_hex(meta["sha256"], where + ".sha256")
 
 
@@ -185,7 +212,7 @@ def main(argv):
 
     bundle = load_json(os.path.join(root, "bundle.json"), "bundle.json")
     exact_keys(bundle, BUNDLE_KEYS, "bundle")
-    check_version(bundle["version"], "bundle.version")
+    major = check_version(bundle["version"], "bundle.version")
     if not isinstance(bundle["source_repo"], str) or not bundle["source_repo"]:
         die("bundle.source_repo: expected non-empty string")
     if bundle["source_commit"] is not None and not isinstance(bundle["source_commit"], str):
@@ -208,7 +235,8 @@ def main(argv):
         if not os.path.isdir(udir):
             die("%s: unit dir not found: %s" % (where, udir))
         meta = load_json(os.path.join(udir, "meta.json"), "units/%s/meta.json" % slug)
-        check_unit_meta(meta, slug, "units/%s/meta.json" % slug)
+        check_unit_meta(meta, slug, "units/%s/meta.json" % slug, major,
+                        bundle["version"])
 
         for field in ("grid", "fps", "frames", "public", "license", "sha256"):
             if meta[field] != idx[field]:

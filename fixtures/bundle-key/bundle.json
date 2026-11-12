@@ -1,0 +1,34 @@
+{
+  "version": "3.0",
+  "generated_at": "2026-11-12T22:00:00+08:00",
+  "generated_by": "elymsprism/fixtures (synthetic, contract v3)",
+  "source_repo": "https://github.com/CAI991108/Project-Elyms",
+  "source_commit": null,
+  "units": [
+    {
+      "slug": "keyed-demo",
+      "sha256": "15805b957115318a2320b0e6842da0f64248e748e8c62d911519f22aa8afb26a",
+      "grid": {
+        "cols": 8,
+        "rows": 4
+      },
+      "fps": 4,
+      "frames": 3,
+      "public": null,
+      "license": "self-made"
+    },
+    {
+      "slug": "solid-demo",
+      "sha256": "82017066251d0a1645d48d59f3ab75c8d3dc373677c90ee3357d2b1c063edcd1",
+      "grid": {
+        "cols": 4,
+        "rows": 2
+      },
+      "fps": 2,
+      "frames": 2,
+      "public": null,
+      "license": "self-made"
+    }
+  ],
+  "sha256": "75b867b9e0b35af6ade9bc9cdab80a1efc55dd8389fee5b3b2664b874ea2312a"
+}

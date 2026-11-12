@@ -38,6 +38,12 @@ cargo bench --bench stack_probe
 
 Library entry point: `elymsprism::bundle::Bundle::load(path)`.
 
+Contract **v3** (transparency in unit meta, see `docs/adr/0002-contract-v3-transparency.md`)
+is specified and covered by `fixtures/bundle-key`, but this parser still accepts
+only major 2. The v3 parser and the L1 transparency encoding are issues #12 and
+#13; until they land, `fixtures/bundle-key` is validated by
+`tools/check_bundle.py` only.
+
 The CLI exposes the same reader:
 
 ```bash

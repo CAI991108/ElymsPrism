@@ -31,18 +31,22 @@ v0/L1 已完成：#1–#5 全部闭环（契约解析、纯渲染核心、ANSI �
 
 当前上游基线（2026-11-12）：13 个 bundle / 27 个单元 / 740 帧。动画是 160×90 / 30fps（6 段、315 帧）；另有 320×90/120 与 550×336/240 的 1fps 姿态 92 帧、6 个键色 cutout 单元、以及 3 个 chatbox 单元 18 帧。960×360 已取消，当前最大单元是 550×336。
 
-L1 已知边界：动画目标为 160×90 格；更大尺寸是 1fps 姿态；L1 无缩放、无 alpha。字节预算口径见 [ADR-0001](docs/adr/0001-stack.md)，输入与 L2 尚未做。
+L1 已知边界：动画目标为 160×90 格；更大尺寸是 1fps 姿态；L1 无缩放、帧里没有 alpha 通道。字节预算口径见 [ADR-0001](docs/adr/0001-stack.md)，输入与 L2 尚未做。
+
+**契约 v3（2026-11-12）**：`transparency` 口径已定稿（[ADR-0002](docs/adr/0002-contract-v3-transparency.md)），协议侧（契约 / schema / 检查器 / `fixtures/bundle-key`）已落地；Rust 解析器与 L1 透明编码是 [#12](https://github.com/CAI991108/ElymsPrism/issues/12) / [#13](https://github.com/CAI991108/ElymsPrism/issues/13)。
 
 | 路径 | 是什么 |
 | --- | --- |
-| docs/CONTRACT.md | 内容束 v2 —— 与上游仓库之间**唯一**的接口 |
+| docs/CONTRACT.md | 内容束 v3 —— 与上游仓库之间**唯一**的接口 |
 | docs/UPSTREAM.md | 唯一一扇通向上游的门 |
 | docs/adr/0001-stack.md | 语言与栈决定：Rust 1.99.1（4K / 60 fps 方向） |
-| schema/bundle.schema.json | 契约的机器可读版 |
+| docs/adr/0002-contract-v3-transparency.md | 契约 v3 的透明口径（键色 → L1 `SGR 49` / L2 alpha） |
+| schema/bundle.schema.json | 契约的机器可读版（bundle 索引 + 单元 meta） |
 | fixtures/bundle/ | 单单元 3 帧合成夹具，CI 的黄金样本 |
 | fixtures/bundle-multi/ | 两单元 5 帧合成夹具，覆盖索引 / 排序 |
-| tools/check_bundle.py | 契约的一致性检查器（纯标准库） |
-| src/bundle/ | 契约 v2 严格解析器：PPM P6、索引 ↔ meta、SHA-256 |
+| fixtures/bundle-key/ | 契约 v3 两单元 5 帧：key 与 none 两种透明模式 |
+| tools/check_bundle.py | 契约的一致性检查器（纯标准库，接受 major 2 与 3） |
+| src/bundle/ | 契约严格解析器：PPM P6、索引 ↔ meta、SHA-256（v2；v3 见 #12） |
 | src/render/ | 纯渲染核心：Framebuffer / Layer / Replayer（不碰终端、不读时钟） |
 | src/adapter/ | ANSI 半块适配器：真彩 SGR、脏 cell、游程、同步刷新 |
 | src/stage/ | 舞台 pane 分区：Layout / Stage / PaneView、边框与最小尺寸 |
@@ -51,6 +55,7 @@ L1 已知边界：动画目标为 160×90 格；更大尺寸是 1fps 姿态；L1
 ```bash
 python3 tools/check_bundle.py fixtures/bundle
 python3 tools/check_bundle.py fixtures/bundle-multi
+python3 tools/check_bundle.py fixtures/bundle-key
 cargo test
 cargo run -- check fixtures/bundle
 cargo run --example ansi_preview -- fixtures/bundle 0 4000
@@ -63,14 +68,14 @@ cargo build --release --target x86_64-unknown-linux-musl
 
 ## 下一阶段
 
-下一阶段的决策票已经建好：
+契约 v3（透明口径）已定稿，实现拆成两张票，都在 Arch 上做：
 
-- [决定：L2 第一版协议、目标终端与验收（sixel / kitty graphics）](https://github.com/CAI991108/ElymsPrism/issues/6)
-- [决定：舞台 pane 焦点与输入模型（应用层）](https://github.com/CAI991108/ElymsPrism/issues/8)
-- [决定：播放状态机与时间线（应用层）](https://github.com/CAI991108/ElymsPrism/issues/11)
-- [契约：v3 候选字段与升级口径（逐帧时长 / 图层 / 音频 / 锚点 / 转场）](https://github.com/CAI991108/ElymsPrism/issues/10)
+- [#12 实现：契约 v3 严格解析（transparency，major 2 + 3）](https://github.com/CAI991108/ElymsPrism/issues/12)
+- [#13 适配器：L1 透明格编码（4 种半块 + SGR 49）](https://github.com/CAI991108/ElymsPrism/issues/13)，阻塞在 #12 后面
 
-实现票 [适配器：L2 图像表面第一版（按 #6 决策）](https://github.com/CAI991108/ElymsPrism/issues/7) 与 [应用层：pane 焦点与键鼠事件路由（按 #8 决策）](https://github.com/CAI991108/ElymsPrism/issues/9) 已建，分别阻塞在对应的决策票后面。上游资产制作仍由 Project Elyms 负责，本仓只消费契约 v2 bundle。
+上游内容迁移票：[Project-Elyms #37](https://github.com/CAI991108/Project-Elyms/issues/37)（27 单元补 `transparency`、导入器改键色）。
+
+其余决策票按 2026-11-12 的真实需求收窄：[#6](https://github.com/CAI991108/ElymsPrism/issues/6) L2 **defer**（[#7](https://github.com/CAI991108/ElymsPrism/issues/7) 继续 blocked）、[#8](https://github.com/CAI991108/ElymsPrism/issues/8) / [#9](https://github.com/CAI991108/ElymsPrism/issues/9) 输入层**暂缓**、[#11](https://github.com/CAI991108/ElymsPrism/issues/11) 收窄为 shot playback（等 pose-01 素材）。上游资产制作仍由 Project Elyms 负责，本仓只消费契约 v2/v3 bundle。
 
 ## 内容从哪来
 

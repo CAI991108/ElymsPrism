@@ -17,6 +17,7 @@ jobs:
         run: |
           python tools/check_bundle.py fixtures/bundle
           python tools/check_bundle.py fixtures/bundle-multi
+          python tools/check_bundle.py fixtures/bundle-key
       - name: Negative check — a tampered bundle must be rejected
         run: |
           tmp=$(mktemp -d)
@@ -27,6 +28,17 @@ jobs:
             exit 1
           else
             echo "tampered bundle correctly rejected"
+          fi
+      - name: Negative check — a v3 unit without transparency must be rejected
+        run: |
+          tmp=$(mktemp -d)
+          cp -r fixtures/bundle-key/. "$tmp"/
+          python -c "import json,sys;p=sys.argv[1]+'/units/keyed-demo/meta.json';m=json.load(open(p));m.pop('transparency');json.dump(m,open(p,'w'),indent=2)" "$tmp"
+          if python tools/check_bundle.py "$tmp"; then
+            echo "::error::v3 unit without transparency was accepted"
+            exit 1
+          else
+            echo "v3 unit without transparency correctly rejected"
           fi
 
   engine:

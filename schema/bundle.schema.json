@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/CAI991108/ElymsPrism/schema/bundle.schema.json",
-  "title": "Content bundle index (contract v2)",
-  "description": "Machine-readable form of docs/CONTRACT.md. tools/check_bundle.py is the reference implementation.",
+  "title": "Content bundle (contract v2 + v3)",
+  "description": "Machine-readable form of docs/CONTRACT.md. The root schema describes bundle.json; $defs.unitMeta describes units/<slug>/meta.json (v3 adds the mandatory transparency field). tools/check_bundle.py is the reference implementation.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -17,7 +17,8 @@
   "properties": {
     "version": {
       "type": "string",
-      "pattern": "^2\\.[0-9]+$"
+      "pattern": "^(2|3)\\.[0-9]+$",
+      "description": "Contract version. Engines accept majors 2 and 3 during the migration window; 3.x requires unit transparency."
     },
     "generated_at": {
       "type": "string",
@@ -68,6 +69,40 @@
         }
       }
     },
+    "transparency": {
+      "description": "Contract v3. Exact key-set per mode: 'none' has only mode; 'key' has mode + uppercase #RRGGBB. Matching is exact, no fuzz.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mode"
+          ],
+          "properties": {
+            "mode": {
+              "const": "none"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mode",
+            "color"
+          ],
+          "properties": {
+            "mode": {
+              "const": "key"
+            },
+            "color": {
+              "type": "string",
+              "pattern": "^#[0-9A-F]{6}$"
+            }
+          }
+        }
+      ]
+    },
     "unitIndex": {
       "type": "object",
       "additionalProperties": false,
@@ -110,6 +145,116 @@
         "license": {
           "type": "string",
           "minLength": 1
+        }
+      }
+    },
+    "unitMeta": {
+      "description": "units/<slug>/meta.json. The index does not carry transparency; this file is authoritative for it (contract v3).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "slug",
+        "kind",
+        "grid",
+        "fps",
+        "frames",
+        "frame_pattern",
+        "pixel_format",
+        "public",
+        "license",
+        "source",
+        "transparency",
+        "sha256"
+      ],
+      "properties": {
+        "version": {
+          "type": "string",
+          "pattern": "^(2|3)\\.[0-9]+$",
+          "description": "Must equal bundle.version exactly."
+        },
+        "slug": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "kind": {
+          "const": "pixel-frames+ppm-p6"
+        },
+        "grid": {
+          "$ref": "#/$defs/grid"
+        },
+        "fps": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "frames": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "frame_pattern": {
+          "const": "frames/%04d.ppm"
+        },
+        "pixel_format": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "encoding",
+            "maxval",
+            "width",
+            "height"
+          ],
+          "properties": {
+            "encoding": {
+              "const": "ppm-p6"
+            },
+            "maxval": {
+              "const": 255
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 2
+            }
+          }
+        },
+        "public": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "license": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "repo",
+            "note"
+          ],
+          "properties": {
+            "repo": {
+              "type": "string",
+              "minLength": 1
+            },
+            "note": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "transparency": {
+          "$ref": "#/$defs/transparency",
+          "description": "Mandatory in v3, forbidden in v2."
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
         }
       }
     }

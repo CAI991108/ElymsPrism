@@ -47,15 +47,23 @@
 
 | 项 | 值 |
 | --- | --- |
-| 本仓支持的契约 major | `2` |
+| 本仓支持的契约 major | `2`、`3`（3 已定稿，引擎实现见 [#12](https://github.com/CAI991108/ElymsPrism/issues/12) / [#13](https://github.com/CAI991108/ElymsPrism/issues/13)；检查器已先支持） |
 | 上游钉的本仓版本 | 见上游 `docs/ENGINE.md`（v0 未发布，故为 `pending`） |
 
 **变更流程**：契约任何字段增删 → 本仓升 major → 在本文档写迁移说明 → 上游更新 `docs/ENGINE.md` 的钉版本。
 协议先于实现；两边文档一起改。
 
+### 迁移说明：v2 → v3（透明，2026-11-12）
+
+- `units/<slug>/meta.json` 增加**必有** `transparency`：`{"mode":"none"}` 或 `{"mode":"key","color":"#RRGGBB"}`（决定见 [ADR-0002](adr/0002-contract-v3-transparency.md)）。
+- 帧字节、摘要算法、索引字段不变 → 单元与整束摘要不变；生成端只改 meta 与两处 `version`。
+- `bundle.version` 必须与每个 `meta.version` 完全相同。
+- 检查器已同时接受 2 和 3；引擎 Rust 解析器与 L1 渲染在 #12 / #13 落地前仍只认 v2 —— 期间 v3 只能过检查器，不能交给引擎播。
+- 上游要做的事见 Project-Elyms #37。
+
 ## 6. CI 不跨仓
 
-本仓的 CI 只用 `fixtures/` 下的合成源夹具：`fixtures/bundle`（1 单元 3 帧）与 `fixtures/bundle-multi`（2 单元 5 帧）。
+本仓的 CI 只用 `fixtures/` 下的合成源夹具：`fixtures/bundle`（1 单元 3 帧）、`fixtures/bundle-multi`（2 单元 5 帧）与 `fixtures/bundle-key`（契约 v3，2 单元 5 帧，key / none 两种透明模式）。
 **任何一边单独 clone 都能跑测试** —— 这条不为了优雅，为了断网、换机、上游私有化时本仓还能验证。
 
 ## 7. Agent 读取上游的边界（2026-11-10 约定）

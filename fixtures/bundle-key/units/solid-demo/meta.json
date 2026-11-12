@@ -1,0 +1,28 @@
+{
+  "version": "3.0",
+  "slug": "solid-demo",
+  "kind": "pixel-frames+ppm-p6",
+  "grid": {
+    "cols": 4,
+    "rows": 2
+  },
+  "fps": 2,
+  "frames": 2,
+  "frame_pattern": "frames/%04d.ppm",
+  "pixel_format": {
+    "encoding": "ppm-p6",
+    "maxval": 255,
+    "width": 4,
+    "height": 4
+  },
+  "public": null,
+  "license": "self-made",
+  "source": {
+    "repo": "https://github.com/CAI991108/Project-Elyms",
+    "note": "synthetic keyed fixture for contract v3; not upstream content"
+  },
+  "transparency": {
+    "mode": "none"
+  },
+  "sha256": "82017066251d0a1645d48d59f3ab75c8d3dc373677c90ee3357d2b1c063edcd1"
+}
