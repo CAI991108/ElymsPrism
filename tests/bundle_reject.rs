@@ -383,6 +383,21 @@ fn v2_meta_with_transparency_is_rejected() {
 }
 
 #[test]
+fn v3_unknown_transparency_mode_is_rejected() {
+    let bundle = TempBundle::from_fixture("bundle-key");
+    bundle.edit_text(
+        "units/keyed-demo/meta.json",
+        r#""mode": "key""#,
+        r#""mode": "magenta""#,
+    );
+    assert_rejected(
+        &bundle,
+        "units/keyed-demo/meta.json.transparency.mode",
+        "unknown transparency mode",
+    );
+}
+
+#[test]
 fn v3_key_color_must_be_uppercase() {
     let bundle = TempBundle::from_fixture("bundle-key");
     bundle.edit_text("units/keyed-demo/meta.json", "#FF00FF", "#ff00ff");

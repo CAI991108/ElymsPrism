@@ -112,6 +112,15 @@ pub enum Transparency {
     Key { color: Rgb },
 }
 
+impl Transparency {
+    /// Whether `color` is exactly the declared transparent key.
+    ///
+    /// Matching is exact: no tolerance, no fuzz, no approximate colour.
+    pub fn is_transparent(self, color: Rgb) -> bool {
+        matches!(self, Self::Key { color: key } if key == color)
+    }
+}
+
 /// One validated unit, with its frames decoded in memory.
 #[derive(Debug, Clone)]
 pub struct Unit {

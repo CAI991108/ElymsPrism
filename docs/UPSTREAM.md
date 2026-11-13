@@ -47,7 +47,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 本仓支持的契约 major | `2`、`3`（解析器 [#12](https://github.com/CAI991108/ElymsPrism/issues/12) 已完成；L1 透明编码 [#13](https://github.com/CAI991108/ElymsPrism/issues/13) 仍开放） |
+| 本仓支持的契约 major | `2`、`3`（解析器 [#12](https://github.com/CAI991108/ElymsPrism/issues/12) 与 L1 透明编码 [#13](https://github.com/CAI991108/ElymsPrism/issues/13) 均已完成） |
 | 当前上游内容束（2026-11-13） | `assets/bundles/shot0-2026-11-13`：19 单元 / 1,783 帧 / 139.6 MB / 契约 3.0 / `transparency: none` |
 | 上游钉的本仓版本 | 见上游 `docs/ENGINE.md`（v0 未发布，故为 `pending`） |
 
@@ -59,7 +59,7 @@
 - `units/<slug>/meta.json` 增加**必有** `transparency`：`{"mode":"none"}` 或 `{"mode":"key","color":"#RRGGBB"}`（决定见 [ADR-0002](adr/0002-contract-v3-transparency.md)）。
 - 帧字节、摘要算法、索引字段不变 → 单元与整束摘要不变；生成端只改 meta 与两处 `version`。
 - `bundle.version` 必须与每个 `meta.version` 完全相同。
-- 检查器已同时接受 2 和 3；引擎 Rust 解析器自 #12 起接受 2 与 3，并校验 `transparency`；L1 透明格的渲染仍见 #13。
+- 检查器已同时接受 2 和 3；引擎 Rust 解析器自 #12 起接受 2 与 3，并校验 `transparency`；L1 透明格自 #13 起按四情形半块 + `SGR 49` 渲染。
 - 2026-11-13：上游已把 19 个 shot0 单元迁到 v3（`transparency: none`），引擎可读取；旧的 13 束/27 单元已退出上游 git，移到 work/retired。
 
 ## 6. CI 不跨仓

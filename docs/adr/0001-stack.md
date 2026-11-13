@@ -203,7 +203,7 @@ grid             cells    encode ms        fps  bytes/frame        MiB/s    fill
 `assets/bundles/shot0-2026-11-13`：**19 单元 / 1,783 帧 / 139.6 MB /
 契约 3.0 / transparency: none**，全部 160 宽、行数 54–97、30fps。
 引擎 #12 已让 Rust 解析器接受 major 2 + 3；本 ADR 的 2026-11-12 基线保留为
-历史测量，不再代表当前资产；L1 透明格编码仍是 #13。
+历史测量，不再代表当前资产；L1 透明格编码已完成（#13）。
 
 ## 后果
 

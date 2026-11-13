@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use elymsprism::bundle::{Bundle, Grid};
+use elymsprism::bundle::{Bundle, Grid, Transparency};
 use elymsprism::render::{
     Cell, Framebuffer, Layer, PlaybackState, ReplayError, Replayer, Rgb, Time,
 };
@@ -70,6 +70,67 @@ fn all_three_fixture_frames_reconstruct_byte_for_byte() {
             frame.rgb,
             "frame {} must match its PPM raster",
             frame.name
+        );
+    }
+}
+
+#[test]
+fn keyed_fixture_marks_exact_key_pixels_transparent() {
+    let bundle = Bundle::load(fixture("bundle-key")).expect("fixtures/bundle-key must parse");
+    let player = Replayer::new(&bundle);
+    let key = Rgb::new(255, 0, 255);
+
+    let keyed = &bundle.units[0];
+    assert_eq!(keyed.transparency, Transparency::Key { color: key });
+    for (index, frame) in keyed.frames.iter().enumerate() {
+        let framebuffer = player
+            .render(
+                &PlaybackState::new(keyed.slug.as_str(), index as u32),
+                Time::ZERO,
+            )
+            .expect("render keyed frame");
+        assert_eq!(
+            framebuffer.expand_rgb(),
+            frame.rgb,
+            "{} must still reconstruct its source raster",
+            frame.name
+        );
+
+        let width = frame.width as usize;
+        for y in 0..keyed.grid.rows {
+            for x in 0..keyed.grid.cols {
+                let cell = framebuffer.get(x, y).expect("cell in bounds");
+                let top = (((y as usize) * 2) * width + x as usize) * 3;
+                let bottom = (((y as usize) * 2 + 1) * width + x as usize) * 3;
+                let top = Rgb::new(frame.rgb[top], frame.rgb[top + 1], frame.rgb[top + 2]);
+                let bottom = Rgb::new(
+                    frame.rgb[bottom],
+                    frame.rgb[bottom + 1],
+                    frame.rgb[bottom + 2],
+                );
+                assert_eq!(cell.fg, top);
+                assert_eq!(cell.bg, bottom);
+                assert_eq!(cell.top_transparent, top == key);
+                assert_eq!(cell.bottom_transparent, bottom == key);
+            }
+        }
+    }
+
+    let solid = &bundle.units[1];
+    assert_eq!(solid.transparency, Transparency::None);
+    for (index, _frame) in solid.frames.iter().enumerate() {
+        let framebuffer = player
+            .render(
+                &PlaybackState::new(solid.slug.as_str(), index as u32),
+                Time::ZERO,
+            )
+            .expect("render solid frame");
+        assert!(
+            framebuffer
+                .cells()
+                .iter()
+                .all(|cell| !cell.top_transparent && !cell.bottom_transparent),
+            "mode none must leave every pixel opaque"
         );
     }
 }

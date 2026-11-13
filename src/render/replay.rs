@@ -1,7 +1,9 @@
 //! Bundle-to-framebuffer replay.
 //!
 //! The replayer reads only an already-loaded Bundle. It never touches a
-//! terminal, filesystem, or clock: Time is an explicit argument.
+//! terminal, filesystem, or clock: Time is an explicit argument. A unit's
+//! declared transparency marks exact key-colour pixels on the output cells;
+//! the RGB bytes stay in place for raster reconstruction.
 
 use std::fmt;
 
@@ -164,15 +166,21 @@ impl<'a> Replayer<'a> {
         for y in 0..rows {
             let row_start = y * cols;
             for (x, cell) in cells[row_start..row_start + cols].iter_mut().enumerate() {
-                let top = ((y * 2) * width + x) * 3;
-                let bottom = ((y * 2 + 1) * width + x) * 3;
-                *cell = Cell::half_block(
-                    Rgb::new(frame.rgb[top], frame.rgb[top + 1], frame.rgb[top + 2]),
-                    Rgb::new(
-                        frame.rgb[bottom],
-                        frame.rgb[bottom + 1],
-                        frame.rgb[bottom + 2],
-                    ),
+                let top_offset = ((y * 2) * width + x) * 3;
+                let bottom_offset = ((y * 2 + 1) * width + x) * 3;
+                let top = Rgb::new(
+                    frame.rgb[top_offset],
+                    frame.rgb[top_offset + 1],
+                    frame.rgb[top_offset + 2],
+                );
+                let bottom = Rgb::new(
+                    frame.rgb[bottom_offset],
+                    frame.rgb[bottom_offset + 1],
+                    frame.rgb[bottom_offset + 2],
+                );
+                *cell = Cell::half_block(top, bottom).with_transparency(
+                    unit.transparency.is_transparent(top),
+                    unit.transparency.is_transparent(bottom),
                 );
             }
         }

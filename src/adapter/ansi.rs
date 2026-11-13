@@ -1,11 +1,22 @@
 //! ANSI half-block surface adapter for L1.
 //!
 //! The adapter is the only place that knows about terminal bytes. It encodes a
-//! Framebuffer as true-colour SGR plus a glyph: U+2580 for two-tone cells and a
-//! space for uniform cells. Spaces matter for native terminal transparency:
-//! a half-block painted in the same colour as its background is still opaque
-//! ink, so it blocks alpha/blur instead of letting it show through. The adapter
-//! repaints only dirty cells and merges adjacent equal cells into runs.
+//! Framebuffer as true-colour SGR plus a glyph. A cell has two pixels (top and
+//! bottom); each may be transparent:
+//!
+//! - both transparent: a space and SGR 49 (terminal default background), with
+//!   no foreground colour;
+//! - top transparent: U+2584 LOWER HALF BLOCK in the bottom colour, SGR 49;
+//! - bottom transparent: U+2580 UPPER HALF BLOCK in the top colour, SGR 49;
+//! - both opaque: U+2580 with the top colour as foreground and the bottom
+//!   colour as background; a uniform cell becomes a space.
+//!
+//! Transparent pixels' RGB is never emitted, so the key colour never reaches
+//! the screen and the terminal's own theme/alpha shows through. Opaque spaces
+//! matter too: a half-block painted in the same colour as its background is
+//! still opaque ink, so it blocks alpha/blur instead of letting it show
+//! through. The adapter repaints only dirty cells and merges adjacent equal
+//! cells into runs; cell equality includes transparency state.
 //!
 //! Frame bytes are wrapped in DECSET 2026 synchronized-update markers;
 //! terminals that do not support the mode ignore it.
@@ -201,29 +212,48 @@ impl AnsiAdapter {
                     end += 1;
                 }
 
-                let glyph = match style.glyph {
-                    Some(glyph) if glyph.is_control() => {
-                        self.buffer.clear();
-                        return Err(AnsiError::ControlGlyph {
-                            x: x as u32,
-                            y: y as u32,
-                            glyph,
-                        });
+                if let Some(glyph) = style.glyph
+                    && glyph.is_control()
+                {
+                    self.buffer.clear();
+                    return Err(AnsiError::ControlGlyph {
+                        x: x as u32,
+                        y: y as u32,
+                        glyph,
+                    });
+                }
+
+                let (glyph, fg, bg) = match (style.top_transparent, style.bottom_transparent) {
+                    // Fully transparent: no ink and no foreground colour. A
+                    // space plus the default background lets the terminal
+                    // theme/alpha show through unchanged.
+                    (true, true) => (' ', None, None),
+                    // Only the bottom pixel is visible: paint it with the
+                    // lower half block; its colour is the foreground.
+                    (true, false) => (Cell::LOWER_HALF_BLOCK, Some(style.bg), None),
+                    // Only the top pixel is visible: paint it with the upper
+                    // half block; its colour is the foreground.
+                    (false, true) => (Cell::HALF_BLOCK, Some(style.fg), None),
+                    (false, false) => {
+                        let glyph = match style.glyph {
+                            // A uniform cell has nothing for the half-block
+                            // to separate. A space leaves only the background
+                            // colour, which terminal alpha modes (e.g. foot's
+                            // alpha-mode=matching) can make translucent. A
+                            // half-block would paint opaque foreground ink
+                            // and produce stripes.
+                            _ if style.fg == style.bg => ' ',
+                            Some(glyph) => glyph,
+                            None => Cell::HALF_BLOCK,
+                        };
+                        (glyph, Some(style.fg), Some(style.bg))
                     }
-                    // A uniform cell has nothing for the half-block to
-                    // separate. A space leaves only the background colour,
-                    // which terminal alpha modes (e.g. foot's
-                    // alpha-mode=matching) can make translucent. A half-block
-                    // would paint opaque foreground ink and produce stripes.
-                    _ if style.fg == style.bg => ' ',
-                    Some(glyph) => glyph,
-                    None => Cell::HALF_BLOCK,
                 };
 
                 if cursor != Some((x, y)) {
                     push_cup(&mut self.buffer, x, y);
                 }
-                push_sgr(&mut self.buffer, style.fg, style.bg);
+                push_sgr(&mut self.buffer, fg, bg);
                 for _ in x..end {
                     push_char(&mut self.buffer, glyph);
                 }
@@ -275,20 +305,32 @@ fn push_cup(out: &mut Vec<u8>, x: usize, y: usize) {
     out.push(b'H');
 }
 
-fn push_sgr(out: &mut Vec<u8>, fg: Rgb, bg: Rgb) {
-    out.extend_from_slice(b"\x1b[38;2;");
-    push_u32(out, u32::from(fg.r));
-    out.push(b';');
-    push_u32(out, u32::from(fg.g));
-    out.push(b';');
-    push_u32(out, u32::from(fg.b));
-    out.extend_from_slice(b";48;2;");
-    push_u32(out, u32::from(bg.r));
-    out.push(b';');
-    push_u32(out, u32::from(bg.g));
-    out.push(b';');
-    push_u32(out, u32::from(bg.b));
+/// Emit one SGR sequence. `None` foreground means "do not change the
+/// foreground"; `None` background means "terminal default background"
+/// (SGR 49), never a guessed colour.
+fn push_sgr(out: &mut Vec<u8>, fg: Option<Rgb>, bg: Option<Rgb>) {
+    out.extend_from_slice(b"\x1b[");
+    if let Some(fg) = fg {
+        out.extend_from_slice(b"38;2;");
+        push_rgb(out, fg);
+        out.push(b';');
+    }
+    match bg {
+        Some(bg) => {
+            out.extend_from_slice(b"48;2;");
+            push_rgb(out, bg);
+        }
+        None => out.extend_from_slice(b"49"),
+    }
     out.push(b'm');
+}
+
+fn push_rgb(out: &mut Vec<u8>, rgb: Rgb) {
+    push_u32(out, u32::from(rgb.r));
+    out.push(b';');
+    push_u32(out, u32::from(rgb.g));
+    out.push(b';');
+    push_u32(out, u32::from(rgb.b));
 }
 
 fn push_char(out: &mut Vec<u8>, glyph: char) {

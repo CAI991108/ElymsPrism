@@ -27,13 +27,13 @@
 
 ## 现在到哪了
 
-v0/L1 已完成：#1–#5 全部闭环（契约解析、纯渲染核心、ANSI 半块适配器、舞台 pane），73 个测试与 CI 通过；真实 bundle 已能按原生尺寸播放。
+v0/L1 已完成：#1–#5 全部闭环（契约解析、纯渲染核心、ANSI 半块适配器、舞台 pane），加上 v3 透明格编码（#13）共 81 个测试与 CI 通过；真实 bundle 已能按原生尺寸播放。
 
 当前上游基线（2026-11-13）：`assets/bundles/shot0-2026-11-13`，19 个单元 / 1,783 帧 / 139.6 MB，契约 3.0；五种 grid（160×90、160×97、160×72、160×54 等），`transparency: none`。旧的 13 个 bundle / 27 单元已退出 git，移到上游 work/retired。
 
-L1 已知边界：当前输入 cell 宽 160；行数由裁剪比例决定（54–97）。L1 无缩放、帧里没有 alpha 通道；本批没有 key 透明。字节预算口径见 [ADR-0001](docs/adr/0001-stack.md)，输入与 L2 尚未做。
+L1 已知边界：当前输入 cell 宽 160；行数由裁剪比例决定（54–97）。L1 无缩放、帧里没有 alpha 通道；本批 shot0 全为 `transparency: none`，但引擎已支持 key 透明（#13）。字节预算口径见 [ADR-0001](docs/adr/0001-stack.md)，输入与 L2 尚未做。
 
-**契约 v3（2026-11-12）**：`transparency` 口径已定稿（[ADR-0002](docs/adr/0002-contract-v3-transparency.md)）。协议侧（契约 / schema / 检查器 / `fixtures/bundle-key`）与 Rust 解析器（[#12](https://github.com/CAI991108/ElymsPrism/issues/12)）已落地；L1 透明格编码 [#13](https://github.com/CAI991108/ElymsPrism/issues/13) 尚未实现，本批 `transparency: none` 不受影响。
+**契约 v3（2026-11-12）**：`transparency` 口径已定稿（[ADR-0002](docs/adr/0002-contract-v3-transparency.md)）。协议侧（契约 / schema / 检查器 / `fixtures/bundle-key`）、Rust 解析器（[#12](https://github.com/CAI991108/ElymsPrism/issues/12)）与 L1 透明格编码（[#13](https://github.com/CAI991108/ElymsPrism/issues/13)，四情形半块 + `SGR 49`）均已落地；`transparency: none` 路径逐字节不变。
 
 | 路径 | 是什么 |
 | --- | --- |
@@ -48,7 +48,7 @@ L1 已知边界：当前输入 cell 宽 160；行数由裁剪比例决定（54�
 | tools/check_bundle.py | 契约的一致性检查器（纯标准库，接受 major 2 与 3） |
 | src/bundle/ | 契约严格解析器：PPM P6、索引 ↔ meta、SHA-256（major 2 + 3，含 transparency） |
 | src/render/ | 纯渲染核心：Framebuffer / Layer / Replayer（不碰终端、不读时钟） |
-| src/adapter/ | ANSI 半块适配器：真彩 SGR、脏 cell、游程、同步刷新 |
+| src/adapter/ | ANSI 半块适配器：真彩 SGR、透明四情形 + `SGR 49`、脏 cell、游程、同步刷新 |
 | src/stage/ | 舞台 pane 分区：Layout / Stage / PaneView、边框与最小尺寸 |
 | src/ | Rust 引擎（库 + CLI）；构建、测试、性能见 [src/README.md](src/README.md) |
 
@@ -68,7 +68,7 @@ cargo build --release --target x86_64-unknown-linux-musl
 
 ## 下一阶段
 
-契约 v3（透明口径）的协议侧与 Rust 解析器已完成（#12）；L1 透明格编码 [#13](https://github.com/CAI991108/ElymsPrism/issues/13) 仍开放，但本批 shot0 是 `transparency: none`，不阻塞。
+契约 v3（透明口径）的协议侧、Rust 解析器（#12）与 L1 透明格编码（#13）已完成；本批 shot0 是 `transparency: none`，透明能力已可由 key 束使用。
 
 当前上游已把 19 个 shot0 单元迁到 v3 并落在 `assets/bundles/shot0-2026-11-13`；引擎现在能读取并通过检查。下一步是终端预览这批 160 宽单元，决定 L1 清晰度是否够，还是走 2×/L2。
 

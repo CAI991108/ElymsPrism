@@ -43,9 +43,8 @@ Library entry point: `elymsprism::bundle::Bundle::load(path)`.
 
 Contract **v3** (transparency in unit meta, see `docs/adr/0002-contract-v3-transparency.md`)
 is parsed by this crate; `fixtures/bundle-key` is a golden/negative fixture.
-The CLI and `tools/check_bundle.py` accept the same 2 + 3 window. The L1
-transparency encoding is still issue #13; this parser only exposes the
-`Transparency` value.
+The CLI and `tools/check_bundle.py` accept the same 2 + 3 window. The parser
+exposes `Transparency`, and the L1 adapter consumes it (#13).
 
 The CLI exposes the same reader:
 
@@ -62,17 +61,18 @@ CI diffs the two. Bad bundles fail with `FAIL: <location>: <reason>` and exit 1.
 
 `src/render/` is the pure core: `(PlaybackState, Time) -> Framebuffer`.
 
-- `Framebuffer`: cell grid with foreground/background RGB and an optional glyph;
+- `Framebuffer`: cell grid with foreground/background RGB, an optional glyph, and per-pixel transparency flags;
 - `Layer` + `Framebuffer::paint`: painter's order; later layers cover earlier opaque cells, and `None` cells are transparent;
 - `Replayer::render` / `render_into`: read only an in-memory `Bundle`; no terminal, no I/O, no clock;
 - `Time` is an explicit input; v0 samples whole frames, so `t` is reserved for sub-frame effects and does not change pixels yet;
 - `render_into` reuses the caller's framebuffer, so the hot path does not allocate per frame;
-- `Framebuffer::expand_rgb` reconstructs the PPM raster (one cell = one top/bottom pixel pair).
+- the replayer marks exact key-colour pixels transparent; the source RGB stays in the cell only so `expand_rgb` can reconstruct the PPM raster;
+- `Framebuffer::expand_rgb` reconstructs the PPM raster (one cell = one top/bottom pixel pair), including key pixels.
 
 Golden tests in `tests/render_core.rs` replay all three `fixtures/bundle`
 frames and compare every reconstructed byte with the PPM raster; a separate
 test runs the same `(state, t)` twice and compares the resulting cells and
-bytes.
+bytes; `fixtures/bundle-key` verifies exactly which pixels become transparent.
 
 ```bash
 cargo test --test render_core
@@ -85,23 +85,34 @@ cargo bench --bench render_core
 
 - `AnsiAdapter::enter` switches to the alternate screen, hides the cursor once, and clears;
 - `AnsiAdapter::present` encodes one frame and calls `write_all` once; frame bytes are wrapped in DECSET 2026 sync markers;
-- only dirty cells are emitted; adjacent dirty cells with the same fg/bg/glyph share one SGR and a glyph run;
+- only dirty cells are emitted; adjacent dirty cells with the same fg/bg/glyph and transparency state share one SGR and a glyph run;
 - `AnsiAdapter::leave` resets SGR, shows the cursor, and restores the screen;
-- L1 frames use 24-bit true-colour SGR plus U+2580 for two-tone cells; uniform
-  cells emit a space with the shared colour. The space is what lets native
-  terminal alpha/blur show through: a half-block painted in the same colour as
-  its background is still opaque ink. A printable custom glyph is emitted as-is,
-  and control-character glyphs are rejected;
+- each cell has a top and bottom pixel; transparency turns them into four cases:
+  both transparent → a space with `SGR 49` and no foreground; top transparent →
+  U+2584 with the bottom colour and `SGR 49`; bottom transparent → U+2580 with
+  the top colour and `SGR 49`; both opaque → U+2580 with top as foreground and
+  bottom as background. A transparent pixel's RGB is never emitted, so the key
+  colour never reaches the screen;
+- uniform opaque cells emit a space with the shared colour. The space is what
+  lets native terminal alpha/blur show through: a half-block painted in the same
+  colour as its background is still opaque ink. A printable custom glyph is
+  emitted as-is, and control-character glyphs are rejected;
+- dirty comparison includes transparency state, so opaque → transparent (or the
+  reverse) repaints even when the RGB bytes are unchanged;
 - no sixel, kitty graphics, or OSC is emitted.
 
-The adapter test decodes the ANSI subset back to RGB and rebuilds the fixture
-PPM; the SHA-256 matches the source frame byte for byte. The 160x90 budget test
-uses a synthetic content-like frame and checks the encoded size.
+The adapter test decodes the ANSI subset (including `SGR 49` and `SGR 39`) back
+to cells. For `fixtures/bundle` it rebuilds the PPM and matches the source
+SHA-256 byte for byte; for `fixtures/bundle-key` it asserts all four
+transparency cases, absence of the key colour, and `SGR 49`. A frozen v2/v3
+`mode: none` stream hash guards byte-for-byte regression. The 160x90 budget test
+checks both a content-like opaque frame and a fully transparent frame.
 
 ```bash
 cargo test --test ansi_adapter
 cargo bench --bench ansi_adapter
 cargo run --example ansi_preview -- fixtures/bundle 0 4000
+cargo run --example ansi_preview -- fixtures/bundle-key 0 4000
 ```
 
 ## Stage layout (#5)

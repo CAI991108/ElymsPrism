@@ -9,7 +9,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use elymsprism::adapter::{AnsiAdapter, AnsiError, FrameStats};
-use elymsprism::bundle::{Bundle, Grid};
+use elymsprism::bundle::{Bundle, Grid, Transparency};
 use elymsprism::render::{Cell, Framebuffer, PlaybackState, Replayer, Rgb, Time};
 use sha2::{Digest, Sha256};
 
@@ -53,10 +53,20 @@ impl Write for FailingWriter {
     }
 }
 
+/// One decoded cell. `None` means "terminal default": a transparent pixel
+/// has no emitted RGB, and a fully transparent background is SGR 49, not a
+/// colour the adapter guessed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct DecodedCell {
+    fg: Option<Rgb>,
+    bg: Option<Rgb>,
+    glyph: char,
+}
+
 struct Screen {
     cols: usize,
     rows: usize,
-    cells: Vec<Cell>,
+    cells: Vec<DecodedCell>,
     cursor_x: usize,
     cursor_y: usize,
     fg: Option<Rgb>,
@@ -68,7 +78,14 @@ impl Screen {
         Self {
             cols: grid.cols as usize,
             rows: grid.rows as usize,
-            cells: vec![Cell::BLANK; grid.cols as usize * grid.rows as usize],
+            cells: vec![
+                DecodedCell {
+                    fg: None,
+                    bg: None,
+                    glyph: ' ',
+                };
+                grid.cols as usize * grid.rows as usize
+            ],
             cursor_x: 0,
             cursor_y: 0,
             fg: None,
@@ -124,6 +141,8 @@ impl Screen {
                     self.fg = None;
                     self.bg = None;
                 }
+                39 => self.fg = None,
+                49 => self.bg = None,
                 38 => {
                     assert_eq!(values.next(), Some(2), "only true-colour fg");
                     let red = values.next().expect("red") as u8;
@@ -147,12 +166,20 @@ impl Screen {
         let length = utf8_len(bytes[start]);
         let text = std::str::from_utf8(&bytes[start..start + length]).expect("valid UTF-8");
         let glyph = text.chars().next().expect("one character");
-        let fg = self.fg.expect("glyph before foreground SGR");
-        let bg = self.bg.expect("glyph before background SGR");
+        if glyph != ' ' {
+            assert!(
+                self.fg.is_some(),
+                "a visible glyph must follow a foreground SGR"
+            );
+        }
         assert!(self.cursor_y < self.rows, "cursor row out of range");
         assert!(self.cursor_x < self.cols, "cursor column out of range");
         let index = self.cursor_y * self.cols + self.cursor_x;
-        self.cells[index] = Cell::new(fg, bg, Some(glyph));
+        self.cells[index] = DecodedCell {
+            fg: self.fg,
+            bg: self.bg,
+            glyph,
+        };
         self.cursor_x += 1;
         if self.cursor_x == self.cols {
             self.cursor_x = 0;
@@ -161,14 +188,26 @@ impl Screen {
         start + length
     }
 
+    /// Rebuild RGB for an all-opaque frame. Transparent cells are intentionally
+    /// not reconstructable here: their pixels have no emitted RGB.
     fn expand_rgb(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(self.cells.len() * 6);
         for row in self.cells.chunks_exact(self.cols) {
             for cell in row {
-                out.extend_from_slice(&cell.fg.bytes());
+                out.extend_from_slice(
+                    &cell
+                        .fg
+                        .expect("opaque frame must emit a foreground colour")
+                        .bytes(),
+                );
             }
             for cell in row {
-                out.extend_from_slice(&cell.bg.bytes());
+                out.extend_from_slice(
+                    &cell
+                        .bg
+                        .expect("opaque frame must emit a background colour")
+                        .bytes(),
+                );
             }
         }
         out
@@ -229,6 +268,26 @@ fn sha256_hex(bytes: &[u8]) -> String {
         out.push_str(&format!("{:02x}", *byte));
     }
     out
+}
+
+/// Encode every frame of one unit through a single stateful adapter and return
+/// the SHA-256 plus length of the concatenated stream.
+fn encoded_stream_sha256(bundle: &Bundle, unit_index: usize) -> (String, usize) {
+    let unit = &bundle.units[unit_index];
+    let player = Replayer::new(bundle);
+    let mut adapter = AnsiAdapter::new(unit.grid);
+    let mut stream = Vec::new();
+    for index in 0..unit.frames.len() {
+        let frame = player
+            .render(
+                &PlaybackState::new(unit.slug.as_str(), index as u32),
+                Time::ZERO,
+            )
+            .expect("render fixture frame");
+        adapter.encode(&frame).expect("encode fixture frame");
+        stream.extend_from_slice(adapter.bytes());
+    }
+    (sha256_hex(&stream), stream.len())
 }
 
 fn rect(frame: &mut Framebuffer, x: u32, y: u32, width: u32, height: u32, fg: Rgb, bg: Rgb) {
@@ -330,6 +389,20 @@ fn stage() -> Framebuffer {
     frame
 }
 
+fn assert_opaque_screen_matches(screen: &Screen, frame: &Framebuffer) {
+    for (decoded, source) in screen.cells.iter().zip(frame.cells()) {
+        assert!(!source.top_transparent && !source.bottom_transparent);
+        assert_eq!(decoded.fg, Some(source.fg));
+        assert_eq!(decoded.bg, Some(source.bg));
+        let glyph = if source.fg == source.bg {
+            ' '
+        } else {
+            source.glyph.unwrap_or(Cell::HALF_BLOCK)
+        };
+        assert_eq!(decoded.glyph, glyph);
+    }
+}
+
 #[test]
 fn fixture_frames_decode_to_the_same_ppm_sha256() {
     let bundle = demo();
@@ -356,11 +429,26 @@ fn fixture_frames_decode_to_the_same_ppm_sha256() {
         screen.feed(&writer.bytes[start..]);
 
         for (decoded, source) in screen.cells.iter().zip(framebuffer.cells()) {
-            assert_eq!(decoded.fg, source.fg, "fg mismatch for {}", frame.name);
-            assert_eq!(decoded.bg, source.bg, "bg mismatch for {}", frame.name);
+            assert!(
+                !source.top_transparent && !source.bottom_transparent,
+                "v2 fixture must stay opaque"
+            );
+            assert_eq!(
+                decoded.fg,
+                Some(source.fg),
+                "fg mismatch for {}",
+                frame.name
+            );
+            assert_eq!(
+                decoded.bg,
+                Some(source.bg),
+                "bg mismatch for {}",
+                frame.name
+            );
             if source.fg != source.bg {
                 assert_eq!(
-                    decoded.glyph, source.glyph,
+                    decoded.glyph,
+                    source.glyph.unwrap_or(Cell::HALF_BLOCK),
                     "two-tone glyph mismatch for {}",
                     frame.name
                 );
@@ -404,8 +492,10 @@ fn uniform_cells_use_spaces_for_terminal_alpha() {
     screen.feed(adapter.bytes());
     assert_eq!(screen.expand_rgb(), frame.expand_rgb());
     assert!(
-        screen.cells.iter().all(|cell| cell.glyph == Some(' ')),
-        "uniform cells should decode as spaces"
+        screen.cells.iter().all(|cell| cell.glyph == ' '
+            && cell.fg == Some(background)
+            && cell.bg == Some(background)),
+        "uniform cells should decode as coloured spaces"
     );
 }
 
@@ -425,7 +515,7 @@ fn content_like_160x90_full_frame_is_under_256_kib() {
 
     let mut screen = Screen::new(frame.grid());
     screen.feed(adapter.bytes());
-    assert_eq!(screen.cells.as_slice(), frame.cells());
+    assert_opaque_screen_matches(&screen, &frame);
     assert_eq!(
         count_subslice(adapter.bytes(), "▀".as_bytes()),
         160 * 90,
@@ -467,7 +557,7 @@ fn a_dirty_frame_repaints_only_changed_cells() {
     assert!(dirty.bytes < full.bytes);
 
     screen.feed(adapter.bytes());
-    assert_eq!(screen.cells.as_slice(), frame.cells());
+    assert_opaque_screen_matches(&screen, &frame);
     assert_eq!(screen.expand_rgb(), frame.expand_rgb());
 }
 
@@ -504,7 +594,7 @@ fn steady_state_160x90_dirty_frame_is_under_100_kib() {
     assert!(dirty.bytes < full.bytes);
 
     screen.feed(adapter.bytes());
-    assert_eq!(screen.cells.as_slice(), frame.cells());
+    assert_opaque_screen_matches(&screen, &frame);
     assert_eq!(screen.expand_rgb(), frame.expand_rgb());
 }
 
@@ -534,7 +624,9 @@ fn a_none_glyph_falls_back_to_the_half_block() {
 
     let mut screen = Screen::new(grid);
     screen.feed(adapter.bytes());
-    assert_eq!(screen.cells[0].glyph, Some(Cell::HALF_BLOCK));
+    assert_eq!(screen.cells[0].glyph, Cell::HALF_BLOCK);
+    assert_eq!(screen.cells[0].fg, Some(Rgb::new(1, 2, 3)));
+    assert_eq!(screen.cells[0].bg, Some(Rgb::new(4, 5, 6)));
 }
 
 #[test]
@@ -687,4 +779,267 @@ fn invalidate_forces_a_full_repaint() {
     let second = adapter.encode(&frame).expect("second frame");
     assert_eq!(second.dirty_cells, first.dirty_cells);
     assert_eq!(second.bytes, first.bytes);
+}
+
+#[test]
+fn transparent_half_blocks_use_the_contract_glyphs_and_default_background() {
+    let grid = Grid { cols: 4, rows: 1 };
+    let key = Rgb::new(255, 0, 255);
+    let cells = [
+        Cell::half_block(key, key).with_transparency(true, true),
+        Cell::half_block(key, Rgb::new(10, 20, 30)).with_transparency(true, false),
+        Cell::half_block(Rgb::new(40, 50, 60), key).with_transparency(false, true),
+        Cell::half_block(Rgb::new(70, 80, 90), Rgb::new(100, 110, 120)),
+    ];
+    let mut frame = Framebuffer::new(grid);
+    for (x, cell) in cells.into_iter().enumerate() {
+        assert!(frame.set(x as u32, 0, cell));
+    }
+
+    let mut adapter = AnsiAdapter::new(grid);
+    let stats = adapter
+        .encode(&frame)
+        .expect("encode four transparency cases");
+
+    assert_eq!(stats.dirty_cells, 4);
+    assert_eq!(stats.runs, 4);
+    let expected = concat!(
+        "\x1b[?2026h",
+        "\x1b[1;1H\x1b[49m ",
+        "\x1b[38;2;10;20;30;49m▄",
+        "\x1b[38;2;40;50;60;49m▀",
+        "\x1b[38;2;70;80;90;48;2;100;110;120m▀",
+        "\x1b[?2026l"
+    );
+    assert_eq!(
+        std::str::from_utf8(adapter.bytes()).expect("ANSI stream is UTF-8"),
+        expected
+    );
+    assert!(!contains(adapter.bytes(), b"255;0;255"));
+}
+
+#[test]
+fn a_fully_transparent_cell_emits_no_foreground_colour() {
+    let grid = Grid { cols: 1, rows: 1 };
+    let key = Rgb::new(255, 0, 255);
+    let mut frame = Framebuffer::new(grid);
+    assert!(frame.set(
+        0,
+        0,
+        Cell::half_block(key, key).with_transparency(true, true)
+    ));
+
+    let mut adapter = AnsiAdapter::new(grid);
+    adapter.encode(&frame).expect("encode transparent cell");
+    let bytes = adapter.bytes();
+
+    assert_eq!(bytes, b"\x1b[?2026h\x1b[1;1H\x1b[49m \x1b[?2026l");
+    assert!(!contains(bytes, b"38;2;"), "no foreground colour");
+    assert!(!contains(bytes, b"48;2;"), "no RGB background colour");
+    assert!(!contains(bytes, b"255;0;255"), "no key colour");
+}
+
+#[test]
+fn dirty_comparison_includes_transparency_state() {
+    let grid = Grid { cols: 1, rows: 1 };
+    let key = Rgb::new(255, 0, 255);
+    let opaque = Cell::half_block(key, key);
+    let mut frame = Framebuffer::new(grid);
+    assert!(frame.set(0, 0, opaque));
+
+    let mut adapter = AnsiAdapter::new(grid);
+    assert_eq!(adapter.encode(&frame).expect("opaque").dirty_cells, 1);
+    assert_eq!(adapter.encode(&frame).expect("same opaque").dirty_cells, 0);
+
+    // Same RGB, different transparency state: the cell is still dirty.
+    assert!(frame.set(0, 0, opaque.with_transparency(true, true)));
+    assert_eq!(
+        adapter
+            .encode(&frame)
+            .expect("fully transparent")
+            .dirty_cells,
+        1
+    );
+    assert_eq!(
+        adapter
+            .encode(&frame)
+            .expect("same fully transparent")
+            .dirty_cells,
+        0
+    );
+
+    assert!(frame.set(0, 0, opaque.with_transparency(true, false)));
+    assert_eq!(
+        adapter.encode(&frame).expect("top transparent").dirty_cells,
+        1
+    );
+    assert!(frame.set(0, 0, opaque.with_transparency(false, true)));
+    assert_eq!(
+        adapter
+            .encode(&frame)
+            .expect("bottom transparent")
+            .dirty_cells,
+        1
+    );
+    assert!(frame.set(0, 0, opaque));
+    assert_eq!(adapter.encode(&frame).expect("opaque again").dirty_cells, 1);
+}
+
+#[test]
+fn transparent_160x90_frame_is_smaller_than_half_blocks_and_under_budget() {
+    let grid = Grid {
+        cols: 160,
+        rows: 90,
+    };
+    let key = Rgb::new(255, 0, 255);
+    let mut transparent = Framebuffer::new(grid);
+    transparent.fill(Cell::half_block(key, key).with_transparency(true, true));
+    let mut opaque = Framebuffer::new(grid);
+    opaque.fill(Cell::half_block(Rgb::new(20, 20, 30), Rgb::new(10, 10, 15)));
+
+    let mut opaque_adapter = AnsiAdapter::new(grid);
+    let opaque_stats = opaque_adapter.encode(&opaque).expect("opaque frame");
+    let mut transparent_adapter = AnsiAdapter::new(grid);
+    let transparent_stats = transparent_adapter
+        .encode(&transparent)
+        .expect("transparent frame");
+
+    assert_eq!(transparent_stats.dirty_cells, 160 * 90);
+    assert!(
+        transparent_stats.bytes < 256 * 1024,
+        "transparent 160x90 frame was {} bytes",
+        transparent_stats.bytes
+    );
+    assert!(
+        transparent_stats.bytes < opaque_stats.bytes,
+        "fully transparent ({}) must be smaller than half-blocks ({})",
+        transparent_stats.bytes,
+        opaque_stats.bytes
+    );
+    assert!(!contains(transparent_adapter.bytes(), b"255;0;255"));
+}
+
+#[test]
+fn keyed_fixture_decodes_without_the_key_colour() {
+    let bundle = Bundle::load(fixture("bundle-key")).expect("fixtures/bundle-key must parse");
+    let unit = &bundle.units[0];
+    let key = Rgb::new(255, 0, 255);
+    assert_eq!(unit.transparency, Transparency::Key { color: key });
+
+    let player = Replayer::new(&bundle);
+    let mut adapter = AnsiAdapter::new(unit.grid);
+    let mut screen = Screen::new(unit.grid);
+    let mut writer = CountingWriter::default();
+    let mut cases = [false; 4];
+
+    for (index, frame) in unit.frames.iter().enumerate() {
+        let framebuffer = player
+            .render(
+                &PlaybackState::new(unit.slug.as_str(), index as u32),
+                Time::ZERO,
+            )
+            .expect("render keyed frame");
+        let start = writer.bytes.len();
+        adapter
+            .present(&framebuffer, &mut writer)
+            .expect("present keyed frame");
+        let bytes = &writer.bytes[start..];
+
+        assert!(
+            !contains(bytes, b"255;0;255"),
+            "key colour reached the terminal in {}",
+            frame.name
+        );
+        assert!(
+            contains(bytes, b"\x1b[49m"),
+            "transparent pixels must use SGR 49 in {}",
+            frame.name
+        );
+        screen.feed(bytes);
+
+        for (decoded, source) in screen.cells.iter().zip(framebuffer.cells()) {
+            assert_ne!(decoded.fg, Some(key));
+            assert_ne!(decoded.bg, Some(key));
+            match (source.top_transparent, source.bottom_transparent) {
+                (true, true) => {
+                    cases[0] = true;
+                    assert_eq!(decoded.glyph, ' ', "fully transparent cell is a space");
+                    assert_eq!(
+                        decoded.bg, None,
+                        "fully transparent cell uses the terminal default background"
+                    );
+                }
+                (true, false) => {
+                    cases[1] = true;
+                    assert_eq!(
+                        decoded.glyph,
+                        Cell::LOWER_HALF_BLOCK,
+                        "top transparent paints only the bottom pixel"
+                    );
+                    assert_eq!(decoded.fg, Some(source.bg));
+                    assert_eq!(decoded.bg, None);
+                }
+                (false, true) => {
+                    cases[2] = true;
+                    assert_eq!(
+                        decoded.glyph,
+                        Cell::HALF_BLOCK,
+                        "bottom transparent paints only the top pixel"
+                    );
+                    assert_eq!(decoded.fg, Some(source.fg));
+                    assert_eq!(decoded.bg, None);
+                }
+                (false, false) => {
+                    cases[3] = true;
+                    assert_eq!(decoded.fg, Some(source.fg));
+                    assert_eq!(decoded.bg, Some(source.bg));
+                    let glyph = if source.fg == source.bg {
+                        ' '
+                    } else {
+                        Cell::HALF_BLOCK
+                    };
+                    assert_eq!(decoded.glyph, glyph);
+                }
+            }
+        }
+    }
+
+    assert_eq!(
+        cases, [true; 4],
+        "the keyed fixture must cover all four transparency cases"
+    );
+}
+
+#[test]
+fn none_transparency_streams_stay_byte_for_byte_unchanged() {
+    // SHA-256 and byte counts captured from the v2/no-transparency encoder
+    // before transparency support was added. Opaque cells must keep their
+    // exact bytes, including uniform-cell spaces and SGR order.
+    let cases = [
+        (
+            "bundle",
+            0,
+            "6b76c454af46cb42636ff9879591b9f83a335d824b0725ef82823d49413cc9be",
+            11_881,
+        ),
+        (
+            "bundle-multi",
+            0,
+            "64ce431d5f2e95fb019fd168a1848ad567203b3aa38d7270c1974a7c22d9f931",
+            1_743,
+        ),
+        (
+            "bundle-key",
+            1,
+            "c173a9684dafbbfc4e8f6ebeb8e19ec7a38e07954c6369f790d5ec7fe782472f",
+            222,
+        ),
+    ];
+    for (fixture_name, unit_index, expected_sha, expected_bytes) in cases {
+        let bundle =
+            Bundle::load(fixture(fixture_name)).expect("fixture must parse for regression");
+        let (sha, bytes) = encoded_stream_sha256(&bundle, unit_index);
+        assert_eq!(sha, expected_sha, "{fixture_name} stream changed");
+        assert_eq!(bytes, expected_bytes, "{fixture_name} byte count changed");
+    }
 }

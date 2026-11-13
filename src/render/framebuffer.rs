@@ -1,9 +1,10 @@
 //! Cell framebuffer and painter-ordered layers.
 //!
 //! The core works in character cells. A cell stores a foreground RGB, a
-//! background RGB, and an optional glyph. A Framebuffer is the flattened
-//! surface; a Layer is a sparse paint operation. Framebuffer::paint copies
-//! opaque cells in call order, so later layers cover earlier ones.
+//! background RGB, an optional glyph, and whether each of its two pixels is
+//! transparent. A Framebuffer is the flattened surface; a Layer is a sparse
+//! paint operation. Framebuffer::paint copies opaque cells in call order, so
+//! later layers cover earlier ones.
 //!
 //! Nothing here performs I/O, reads a clock, or knows about a terminal.
 
@@ -33,41 +34,73 @@ impl Rgb {
     }
 }
 
-/// One character cell: foreground colour, background colour, optional glyph.
+/// One character cell: foreground colour, background colour, optional glyph,
+/// and the transparency of its two pixels.
 ///
-/// None means "use the surface's default glyph". The render core always
+/// None glyph means "use the surface's default glyph". The render core always
 /// emits Some('▀') for replayed bundle frames: one cell is exactly one
 /// upper/lower half-block pixel pair.
+///
+/// `top_transparent` and `bottom_transparent` are part of cell identity: a
+/// pixel changing between opaque and transparent must repaint even when its
+/// RGB bytes are unchanged. A transparent pixel keeps its source RGB so
+/// `Framebuffer::expand_rgb` can reconstruct the original raster; surfaces
+/// must not emit that colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Cell {
     pub fg: Rgb,
     pub bg: Rgb,
     pub glyph: Option<char>,
+    pub top_transparent: bool,
+    pub bottom_transparent: bool,
 }
 
 impl Cell {
     /// The L1 half-block character, U+2580 UPPER HALF BLOCK.
     pub const HALF_BLOCK: char = '▀';
 
+    /// The L1 lower-half character, U+2584 LOWER HALF BLOCK. Surfaces use it
+    /// when only the bottom pixel is opaque.
+    pub const LOWER_HALF_BLOCK: char = '▄';
+
     /// A blank cell: black foreground and background, no explicit glyph.
     pub const BLANK: Self = Self {
         fg: Rgb::BLACK,
         bg: Rgb::BLACK,
         glyph: None,
+        top_transparent: false,
+        bottom_transparent: false,
     };
 
     pub const fn new(fg: Rgb, bg: Rgb, glyph: Option<char>) -> Self {
-        Self { fg, bg, glyph }
+        Self {
+            fg,
+            bg,
+            glyph,
+            top_transparent: false,
+            bottom_transparent: false,
+        }
     }
 
     /// A half-block cell whose foreground is the top pixel and whose
-    /// background is the bottom pixel.
+    /// background is the bottom pixel. Both pixels start opaque.
     pub const fn half_block(top: Rgb, bottom: Rgb) -> Self {
         Self {
             fg: top,
             bg: bottom,
             glyph: Some(Self::HALF_BLOCK),
+            top_transparent: false,
+            bottom_transparent: false,
         }
+    }
+
+    /// Mark which pixels are transparent. The colours stay in the cell for
+    /// raster reconstruction, but adapters must not emit a transparent
+    /// pixel's RGB.
+    pub const fn with_transparency(mut self, top: bool, bottom: bool) -> Self {
+        self.top_transparent = top;
+        self.bottom_transparent = bottom;
+        self
     }
 }
 
