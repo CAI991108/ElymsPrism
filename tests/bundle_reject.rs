@@ -128,14 +128,14 @@ fn changed_frame_byte_is_rejected() {
 
 #[test]
 fn unsupported_major_is_rejected() {
-    for version in ["1.0", "3.0"] {
+    for version in ["1.0", "4.0"] {
         let bundle = TempBundle::from_fixture("bundle");
         bundle.edit_text(
             "bundle.json",
             "  \"version\": \"2.0\",\n",
             &format!("  \"version\": \"{version}\",\n"),
         );
-        let error = assert_rejected(&bundle, "bundle.version", "needs contract 2.x");
+        let error = assert_rejected(&bundle, "bundle.version", "supports contract 2.x and 3.x");
         assert!(
             error
                 .message
@@ -268,12 +268,27 @@ fn unsupported_major_in_meta_is_rejected() {
     bundle.edit_text(
         "units/demo/meta.json",
         "  \"version\": \"2.0\",\n",
+        "  \"version\": \"4.0\",\n",
+    );
+    assert_rejected(
+        &bundle,
+        "units/demo/meta.json.version",
+        "supports contract 2.x and 3.x",
+    );
+}
+
+#[test]
+fn meta_version_must_equal_bundle_version() {
+    let bundle = TempBundle::from_fixture("bundle");
+    bundle.edit_text(
+        "units/demo/meta.json",
+        "  \"version\": \"2.0\",\n",
         "  \"version\": \"3.0\",\n",
     );
     assert_rejected(
         &bundle,
         "units/demo/meta.json.version",
-        "needs contract 2.x",
+        "must equal bundle.version",
     );
 }
 
@@ -328,4 +343,101 @@ fn bundle_digest_mismatch_is_rejected() {
         "0000000000000000000000000000000000000000000000000000000000000000",
     );
     assert_rejected(&bundle, "bundle.sha256", "sha256 mismatch");
+}
+
+#[test]
+fn v3_missing_transparency_is_rejected() {
+    let bundle = TempBundle::from_fixture("bundle-key");
+    bundle.edit_text(
+        "units/keyed-demo/meta.json",
+        r##"  "transparency": {
+    "mode": "key",
+    "color": "#FF00FF"
+  },
+"##,
+        "",
+    );
+    assert_rejected(
+        &bundle,
+        "units/keyed-demo/meta.json.transparency",
+        "requires",
+    );
+}
+
+#[test]
+fn v2_meta_with_transparency_is_rejected() {
+    let bundle = TempBundle::from_fixture("bundle");
+    bundle.edit_text(
+        "units/demo/meta.json",
+        r#"  "sha256":"#,
+        r#"  "transparency": {
+    "mode": "none"
+  },
+  "sha256":"#,
+    );
+    assert_rejected(
+        &bundle,
+        "units/demo/meta.json.transparency",
+        "does not allow",
+    );
+}
+
+#[test]
+fn v3_key_color_must_be_uppercase() {
+    let bundle = TempBundle::from_fixture("bundle-key");
+    bundle.edit_text("units/keyed-demo/meta.json", "#FF00FF", "#ff00ff");
+    assert_rejected(
+        &bundle,
+        "units/keyed-demo/meta.json.transparency.color",
+        "uppercase",
+    );
+}
+
+#[test]
+fn v3_none_must_not_have_color() {
+    let bundle = TempBundle::from_fixture("bundle-key");
+    bundle.edit_text(
+        "units/solid-demo/meta.json",
+        r#""mode": "none""#,
+        r##""mode": "none",
+    "color": "#FF00FF""##,
+    );
+    assert_rejected(
+        &bundle,
+        "units/solid-demo/meta.json.transparency.color",
+        "must not have",
+    );
+}
+
+#[test]
+fn v3_key_requires_color() {
+    let bundle = TempBundle::from_fixture("bundle-key");
+    bundle.edit_text(
+        "units/keyed-demo/meta.json",
+        r##"    "mode": "key",
+    "color": "#FF00FF"
+"##,
+        r##"    "mode": "key"
+"##,
+    );
+    assert_rejected(
+        &bundle,
+        "units/keyed-demo/meta.json.transparency.color",
+        "requires",
+    );
+}
+
+#[test]
+fn v3_meta_version_must_equal_bundle_version() {
+    let bundle = TempBundle::from_fixture("bundle-key");
+    bundle.edit_text(
+        "units/keyed-demo/meta.json",
+        "\"version\": \"3.0\"",
+        "\"version\": \"2.0\"",
+    );
+    assert_rejected(
+        &bundle,
+        "units/keyed-demo/meta.json.version",
+        "must equal bundle.version",
+    );
 }

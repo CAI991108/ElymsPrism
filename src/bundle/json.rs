@@ -1,9 +1,11 @@
-//! Wire types for contract v2.
+//! Wire types for contract v2 and v3.
 //!
 //! `deny_unknown_fields` makes every struct exact: an extra key is an error,
 //! and serde's derive also rejects duplicate keys. `public` and
 //! `source_commit` need hand-written visitors so that JSON `null` stays
-//! distinct from a missing field.
+//! distinct from a missing field. Contract v3 adds a required (but nullable on
+//! the wire) `transparency` object; `Present<T>` records whether the field
+//! was present so v2 can reject it and v3 can require it.
 
 use std::fmt;
 
@@ -50,6 +52,8 @@ pub(super) struct RawUnitMeta {
     pub(super) public: Public,
     pub(super) license: String,
     pub(super) source: RawSource,
+    #[serde(default)]
+    pub(super) transparency: Present<RawTransparency>,
     pub(super) sha256: String,
 }
 
@@ -74,6 +78,53 @@ pub(super) struct RawPixelFormat {
 pub(super) struct RawSource {
     pub(super) repo: String,
     pub(super) note: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RawTransparency {
+    pub(super) mode: String,
+    pub(super) color: Option<String>,
+}
+
+/// A field whose presence matters independently of its value. A missing field
+/// is absent; an explicit JSON null is present with no value.
+#[derive(Debug)]
+pub(super) struct Present<T> {
+    pub(super) present: bool,
+    pub(super) value: Option<T>,
+}
+
+impl<T> Default for Present<T> {
+    fn default() -> Self {
+        Self {
+            present: false,
+            value: None,
+        }
+    }
+}
+
+impl<'de, T> Deserialize<'de> for Present<T>
+where
+    T: DeserializeOwned,
+{
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        if value.is_null() {
+            return Ok(Self {
+                present: true,
+                value: None,
+            });
+        }
+        let parsed = serde_json::from_value(value).map_err(de::Error::custom)?;
+        Ok(Self {
+            present: true,
+            value: Some(parsed),
+        })
+    }
 }
 
 /// The contract's three-state `public` field. `Undecided` is JSON `null` and

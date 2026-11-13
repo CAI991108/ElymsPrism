@@ -60,7 +60,7 @@ jobs:
       - name: Parser/checker summary parity
         run: |
           cargo build
-          for bundle in fixtures/bundle fixtures/bundle-multi; do
+          for bundle in fixtures/bundle fixtures/bundle-multi fixtures/bundle-key; do
             target/debug/elymsprism check "$bundle" > /tmp/rust-summary.txt
             python3 tools/check_bundle.py "$bundle" > /tmp/python-summary.txt
             diff -u /tmp/python-summary.txt /tmp/rust-summary.txt

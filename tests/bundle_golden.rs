@@ -6,7 +6,8 @@
 
 use std::path::{Path, PathBuf};
 
-use elymsprism::bundle::{Bundle, Grid, Public};
+use elymsprism::bundle::{Bundle, Grid, Public, Transparency};
+use elymsprism::render::Rgb;
 
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -106,6 +107,33 @@ fn multi_unit_fixture_covers_public_states_and_sorted_bundle_digest() {
     assert_eq!(alpha.frames.len(), 2);
     assert_eq!(alpha.pixel_format.width, 8);
     assert_eq!(alpha.pixel_format.height, 8);
+}
+
+#[test]
+fn v3_fixture_exposes_transparency_modes() {
+    let bundle = Bundle::load(fixture("bundle-key")).expect("fixtures/bundle-key must parse");
+
+    assert_eq!(bundle.version, "3.0");
+    assert_eq!(
+        bundle.sha256,
+        "75b867b9e0b35af6ade9bc9cdab80a1efc55dd8389fee5b3b2664b874ea2312a"
+    );
+    assert_eq!(bundle.units.len(), 2);
+    assert_eq!(
+        bundle.units[0].transparency,
+        Transparency::Key {
+            color: Rgb::new(255, 0, 255)
+        }
+    );
+    assert_eq!(bundle.units[1].transparency, Transparency::None);
+    assert_eq!(
+        bundle
+            .units
+            .iter()
+            .map(|unit| unit.frames.len())
+            .sum::<usize>(),
+        5
+    );
 }
 
 #[test]

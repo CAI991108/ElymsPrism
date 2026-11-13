@@ -1,9 +1,9 @@
-//! Strict content-bundle parser for contract v2.
+//! Strict content-bundle parser for contract v2 and v3.
 //!
 //! The rules come from `docs/CONTRACT.md`:
 //!
 //! - exact keys everywhere; unknown keys are errors, never ignored;
-//! - only contract major 2 is accepted;
+//! - contract majors 2 and 3 are accepted (v3 adds required `transparency`);
 //! - `bundle.json` and `units/<slug>/meta.json` are both read and
 //!   cross-checked field by field;
 //! - frames are PPM P6, `maxval == 255`, `width == grid.cols`,
@@ -21,10 +21,14 @@ use std::fmt;
 use std::fs::{self, FileType};
 use std::path::{Path, PathBuf};
 
-pub use json::Public;
-use json::{RawBundle, RawGrid, RawPixelFormat, RawUnitIndex, RawUnitMeta};
+use crate::render::Rgb;
 
-const SUPPORTED_MAJOR: &str = "2";
+pub use json::Public;
+use json::{
+    Present, RawBundle, RawGrid, RawPixelFormat, RawTransparency, RawUnitIndex, RawUnitMeta,
+};
+
+const SUPPORTED_MAJORS: &[&str] = &["2", "3"];
 const KIND: &str = "pixel-frames+ppm-p6";
 const FRAME_PATTERN: &str = "frames/%04d.ppm";
 const PIXEL_ENCODING: &str = "ppm-p6";
@@ -99,6 +103,15 @@ pub struct Frame {
     pub rgb: Vec<u8>,
 }
 
+/// How a unit declares transparent pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Transparency {
+    /// No transparent pixels (`mode: "none"`, or any v2 unit).
+    None,
+    /// Exact key-colour transparency (`mode: "key"`).
+    Key { color: Rgb },
+}
+
 /// One validated unit, with its frames decoded in memory.
 #[derive(Debug, Clone)]
 pub struct Unit {
@@ -110,6 +123,7 @@ pub struct Unit {
     pub license: String,
     pub source: Source,
     pub pixel_format: PixelFormat,
+    pub transparency: Transparency,
     /// Verified unit digest.
     pub sha256: String,
     pub frames: Vec<Frame>,
@@ -170,9 +184,9 @@ impl Bundle {
         let manifest_file = root.join("bundle.json");
         let manifest_bytes = read_file(&manifest_file, "bundle.json")?;
         let manifest: RawBundle = json::parse(&manifest_bytes, "bundle.json")?;
-        validate_manifest(&manifest)?;
+        let bundle_major = validate_manifest(&manifest)?;
 
-        let units = load_units(root, &manifest)?;
+        let units = load_units(root, &manifest, bundle_major)?;
 
         let unit_pairs = units
             .iter()
@@ -202,8 +216,8 @@ impl Bundle {
     }
 }
 
-fn validate_manifest(manifest: &RawBundle) -> Result<(), Error> {
-    validate_version(&manifest.version, "bundle.version")?;
+fn validate_manifest(manifest: &RawBundle) -> Result<&str, Error> {
+    let major = validate_version(&manifest.version, "bundle.version")?;
     require_non_empty(&manifest.generated_at, "bundle.generated_at")?;
     require_non_empty(&manifest.generated_by, "bundle.generated_by")?;
     require_non_empty(&manifest.source_repo, "bundle.source_repo")?;
@@ -228,7 +242,7 @@ fn validate_manifest(manifest: &RawBundle) -> Result<(), Error> {
         }
     }
 
-    Ok(())
+    Ok(major)
 }
 
 fn validate_index(index: &RawUnitIndex, location: &str) -> Result<(), Error> {
@@ -241,8 +255,102 @@ fn validate_index(index: &RawUnitIndex, location: &str) -> Result<(), Error> {
     Ok(())
 }
 
-fn validate_meta(meta: &RawUnitMeta, slug: &str, location: &str) -> Result<(), Error> {
-    validate_version(&meta.version, &field(location, "version"))?;
+fn validate_transparency(
+    raw: &Present<RawTransparency>,
+    contract_major: &str,
+    location: &str,
+) -> Result<Transparency, Error> {
+    if contract_major == "2" {
+        if raw.present {
+            return Err(Error::new(
+                location,
+                "contract 2 does not allow `transparency`",
+            ));
+        }
+        return Ok(Transparency::None);
+    }
+
+    if !raw.present {
+        return Err(Error::new(location, "contract 3 requires `transparency`"));
+    }
+    let Some(transparency) = &raw.value else {
+        return Err(Error::new(
+            location,
+            "contract 3 requires a transparency object, not null",
+        ));
+    };
+    match transparency.mode.as_str() {
+        "none" => {
+            if transparency.color.is_some() {
+                return Err(Error::new(
+                    field(location, "color"),
+                    "mode `none` must not have `color`",
+                ));
+            }
+            Ok(Transparency::None)
+        }
+        "key" => {
+            let Some(color) = &transparency.color else {
+                return Err(Error::new(
+                    field(location, "color"),
+                    "mode `key` requires an uppercase #RRGGBB color",
+                ));
+            };
+            let color = parse_transparency_color(color, &field(location, "color"))?;
+            Ok(Transparency::Key { color })
+        }
+        other => Err(Error::new(
+            field(location, "mode"),
+            format!("unknown transparency mode {other:?}"),
+        )),
+    }
+}
+
+fn parse_transparency_color(value: &str, location: &str) -> Result<Rgb, Error> {
+    let bytes = value.as_bytes();
+    let valid = bytes.len() == 7
+        && bytes[0] == b'#'
+        && bytes[1..]
+            .iter()
+            .all(|byte| byte.is_ascii_digit() || (b'A'..=b'F').contains(byte));
+    if !valid {
+        return Err(Error::new(
+            location,
+            format!("expected uppercase #RRGGBB, got {value:?}"),
+        ));
+    }
+    let red = u8::from_str_radix(&value[1..3], 16).expect("validated hex");
+    let green = u8::from_str_radix(&value[3..5], 16).expect("validated hex");
+    let blue = u8::from_str_radix(&value[5..7], 16).expect("validated hex");
+    Ok(Rgb::new(red, green, blue))
+}
+
+fn validate_meta(
+    meta: &RawUnitMeta,
+    slug: &str,
+    location: &str,
+    bundle_version: &str,
+    bundle_major: &str,
+) -> Result<Transparency, Error> {
+    let meta_major = validate_version(&meta.version, &field(location, "version"))?;
+    if meta.version != bundle_version {
+        return Err(Error::new(
+            field(location, "version"),
+            format!(
+                "must equal bundle.version {:?}, got {:?}",
+                bundle_version, meta.version
+            ),
+        ));
+    }
+    if meta_major != bundle_major {
+        return Err(Error::new(
+            field(location, "version"),
+            format!(
+                "major {:?} does not match bundle major {:?}",
+                meta_major, bundle_major
+            ),
+        ));
+    }
     if meta.slug != slug {
         return Err(Error::new(
             field(location, "slug"),
@@ -252,7 +360,10 @@ fn validate_meta(meta: &RawUnitMeta, slug: &str, location: &str) -> Result<(), E
     if meta.kind != KIND {
         return Err(Error::new(
             field(location, "kind"),
-            format!("contract 2 allows only `{KIND}`, got `{}`", meta.kind),
+            format!(
+                "contract {bundle_major} allows only {:?}, got {:?}",
+                KIND, meta.kind
+            ),
         ));
     }
     validate_grid(&meta.grid, &field(location, "grid"))?;
@@ -262,8 +373,8 @@ fn validate_meta(meta: &RawUnitMeta, slug: &str, location: &str) -> Result<(), E
         return Err(Error::new(
             field(location, "frame_pattern"),
             format!(
-                "contract 2 allows only `{FRAME_PATTERN}`, got `{}`",
-                meta.frame_pattern
+                "contract {bundle_major} allows only {:?}, got {:?}",
+                FRAME_PATTERN, meta.frame_pattern
             ),
         ));
     }
@@ -271,10 +382,15 @@ fn validate_meta(meta: &RawUnitMeta, slug: &str, location: &str) -> Result<(), E
         &meta.pixel_format,
         &meta.grid,
         &field(location, "pixel_format"),
+        bundle_major,
     )?;
     require_non_empty(&meta.license, &field(location, "license"))?;
     validate_sha256(&meta.sha256, &field(location, "sha256"))?;
-    Ok(())
+    validate_transparency(
+        &meta.transparency,
+        bundle_major,
+        &field(location, "transparency"),
+    )
 }
 
 fn validate_grid(grid: &RawGrid, location: &str) -> Result<(), Error> {
@@ -310,7 +426,7 @@ fn validate_frames(frames: u32, location: &str) -> Result<(), Error> {
     if frames > MAX_FRAMES {
         return Err(Error::new(
             location,
-            format!("contract 2 uses four-digit frame names; maximum is {MAX_FRAMES}"),
+            format!("frame names are four-digit; maximum is {MAX_FRAMES}"),
         ));
     }
     Ok(())
@@ -320,20 +436,24 @@ fn validate_pixel_format(
     pixel_format: &RawPixelFormat,
     grid: &RawGrid,
     location: &str,
+    contract_major: &str,
 ) -> Result<(), Error> {
     if pixel_format.encoding != PIXEL_ENCODING {
         return Err(Error::new(
             field(location, "encoding"),
             format!(
-                "contract 2 allows only `{PIXEL_ENCODING}`, got `{}`",
-                pixel_format.encoding
+                "contract {contract_major} allows only {:?}, got {:?}",
+                PIXEL_ENCODING, pixel_format.encoding
             ),
         ));
     }
     if pixel_format.maxval != 255 {
         return Err(Error::new(
             field(location, "maxval"),
-            format!("contract 2 allows only 255, got {}", pixel_format.maxval),
+            format!(
+                "contract {contract_major} allows only 255, got {}",
+                pixel_format.maxval
+            ),
         ));
     }
     if pixel_format.width != grid.cols {
@@ -363,11 +483,11 @@ fn validate_pixel_format(
     Ok(())
 }
 
-fn validate_version(version: &str, location: &str) -> Result<(), Error> {
+fn validate_version<'a>(version: &'a str, location: &str) -> Result<&'a str, Error> {
     let Some((major, minor)) = version.split_once('.') else {
         return Err(Error::new(
             location,
-            format!("expected `MAJOR.MINOR`, got `{version}`"),
+            format!("expected MAJOR.MINOR, got {version:?}"),
         ));
     };
     let well_formed = !major.is_empty()
@@ -377,18 +497,18 @@ fn validate_version(version: &str, location: &str) -> Result<(), Error> {
     if !well_formed {
         return Err(Error::new(
             location,
-            format!("expected `MAJOR.MINOR`, got `{version}`"),
+            format!("expected MAJOR.MINOR, got {version:?}"),
         ));
     }
-    if major != SUPPORTED_MAJOR {
+    if !SUPPORTED_MAJORS.contains(&major) {
         return Err(Error::new(
             location,
             format!(
-                "contract {version} is not supported; this build needs contract {SUPPORTED_MAJOR}.x (major {SUPPORTED_MAJOR})"
+                "contract {version} is not supported; this build supports contract 2.x and 3.x"
             ),
         ));
     }
-    Ok(())
+    Ok(major)
 }
 
 fn validate_slug(slug: &str, location: &str) -> Result<(), Error> {
@@ -429,7 +549,7 @@ fn require_non_empty(value: &str, location: &str) -> Result<(), Error> {
     Ok(())
 }
 
-fn load_units(root: &Path, manifest: &RawBundle) -> Result<Vec<Unit>, Error> {
+fn load_units(root: &Path, manifest: &RawBundle, bundle_major: &str) -> Result<Vec<Unit>, Error> {
     let units_dir = root.join("units");
     let entries = read_entries(&units_dir, "units")?;
 
@@ -465,12 +585,17 @@ fn load_units(root: &Path, manifest: &RawBundle) -> Result<Vec<Unit>, Error> {
 
     let mut units = Vec::with_capacity(manifest.units.len());
     for index in &manifest.units {
-        units.push(load_unit(root, index)?);
+        units.push(load_unit(root, index, &manifest.version, bundle_major)?);
     }
     Ok(units)
 }
 
-fn load_unit(root: &Path, index: &RawUnitIndex) -> Result<Unit, Error> {
+fn load_unit(
+    root: &Path,
+    index: &RawUnitIndex,
+    bundle_version: &str,
+    bundle_major: &str,
+) -> Result<Unit, Error> {
     let slug = index.slug.as_str();
     let unit_location = format!("units/{slug}");
     let unit_dir = root.join("units").join(slug);
@@ -500,7 +625,7 @@ fn load_unit(root: &Path, index: &RawUnitIndex) -> Result<Unit, Error> {
     let meta_location = format!("units/{slug}/meta.json");
     let meta_bytes = read_file(&unit_dir.join("meta.json"), &meta_location)?;
     let meta: RawUnitMeta = json::parse(&meta_bytes, &meta_location)?;
-    validate_meta(&meta, slug, &meta_location)?;
+    let transparency = validate_meta(&meta, slug, &meta_location, bundle_version, bundle_major)?;
     cross_check(index, &meta, &unit_location)?;
 
     let frames_location = format!("units/{slug}/frames");
@@ -595,6 +720,7 @@ fn load_unit(root: &Path, index: &RawUnitIndex) -> Result<Unit, Error> {
             width: meta.pixel_format.width,
             height: meta.pixel_format.height,
         },
+        transparency,
         sha256: unit_sha,
         frames,
     })

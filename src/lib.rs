@@ -9,7 +9,9 @@ pub mod render;
 pub mod stage;
 
 pub use adapter::{AnsiAdapter, AnsiError, FrameStats};
-pub use bundle::{Bundle, Error as BundleError, Frame, Grid, PixelFormat, Public, Source, Unit};
+pub use bundle::{
+    Bundle, Error as BundleError, Frame, Grid, PixelFormat, Public, Source, Transparency, Unit,
+};
 pub use render::{
     Cell, Framebuffer, GridMismatch, Layer, PlaybackState, ReplayError, Replayer, Rgb, Time,
 };

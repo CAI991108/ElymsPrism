@@ -16,7 +16,7 @@ use std::hint::black_box;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use elymsprism::bundle::{Bundle, Frame, Grid, PixelFormat, Public, Source, Unit};
+use elymsprism::bundle::{Bundle, Frame, Grid, PixelFormat, Public, Source, Transparency, Unit};
 use elymsprism::render::{Framebuffer, PlaybackState, Replayer, Time};
 
 const ITERATIONS: u32 = 10;
@@ -53,6 +53,7 @@ fn synthetic_bundle(cols: u32, rows: u32) -> Bundle {
             width,
             height,
         },
+        transparency: Transparency::None,
         sha256: String::new(),
         frames: vec![frame],
     };

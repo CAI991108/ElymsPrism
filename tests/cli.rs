@@ -93,6 +93,31 @@ fn check_prints_multi_unit_summary_in_manifest_order() {
 }
 
 #[test]
+fn check_prints_v3_summary_matching_the_checker() {
+    let out = bin()
+        .arg("check")
+        .arg(fixture("bundle-key"))
+        .output()
+        .expect("run elymsprism check");
+    assert!(out.status.success());
+    assert_eq!(
+        String::from_utf8(out.stdout).expect("utf-8 stdout"),
+        concat!(
+            "unit keyed-demo: 3 frame(s), 8x8 px, sha256 ",
+            "15805b957115318a2320b0e6842da0f64248e748e8c62d911519f22aa8afb26a",
+            " OK\n",
+            "unit solid-demo: 2 frame(s), 4x4 px, sha256 ",
+            "82017066251d0a1645d48d59f3ab75c8d3dc373677c90ee3357d2b1c063edcd1",
+            " OK\n",
+            "OK: 2 unit(s), 5 frame(s), contract 3.0, bundle sha256 ",
+            "75b867b9e0b35af6ade9bc9cdab80a1efc55dd8389fee5b3b2664b874ea2312a",
+            "\n"
+        )
+    );
+    assert!(out.stderr.is_empty());
+}
+
+#[test]
 fn check_without_directory_exits_with_code_2() {
     let out = bin().arg("check").output().expect("run elymsprism check");
     assert_eq!(out.status.code(), Some(2));

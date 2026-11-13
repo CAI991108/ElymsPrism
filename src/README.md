@@ -27,28 +27,32 @@ cargo bench --bench stack_probe
 
 ## Bundle parser (#2)
 
-`src/bundle/` is the strict contract-v2 reader:
+`src/bundle/` is the strict contract-v2/v3 reader:
 
 - exact keys, duplicate keys rejected, unknown contract major rejected;
+- majors 2 and 3 are accepted; v3 requires exactly one `transparency` object;
 - integer fields stay integers (`frames: 3.0` is an error);
 - `public` is a three-state enum (`true` / `false` / `null`);
 - `bundle.json` and every `units/<slug>/meta.json` are cross-checked;
+- `bundle.version` must equal every meta version; v2 must not declare transparency;
+- `transparency.mode` is `none` (no color) or `key` (uppercase `#RRGGBB`);
 - frames are strict PPM P6 (`maxval == 255`, exact `width * height * 3` raster);
 - unit and bundle SHA-256 follow CONTRACT.md §5.
 
 Library entry point: `elymsprism::bundle::Bundle::load(path)`.
 
 Contract **v3** (transparency in unit meta, see `docs/adr/0002-contract-v3-transparency.md`)
-is specified and covered by `fixtures/bundle-key`, but this parser still accepts
-only major 2. The v3 parser and the L1 transparency encoding are issues #12 and
-#13; until they land, `fixtures/bundle-key` is validated by
-`tools/check_bundle.py` only.
+is parsed by this crate; `fixtures/bundle-key` is a golden/negative fixture.
+The CLI and `tools/check_bundle.py` accept the same 2 + 3 window. The L1
+transparency encoding is still issue #13; this parser only exposes the
+`Transparency` value.
 
 The CLI exposes the same reader:
 
 ```bash
 cargo run -- check fixtures/bundle
 cargo run -- check fixtures/bundle-multi
+cargo run -- check fixtures/bundle-key
 ```
 
 Successful output is line-for-line identical to `tools/check_bundle.py`;
@@ -135,12 +139,11 @@ cargo run --example ansi_play -- <bundle-dir> 0 12
 - **L1 minimum (v0):** 160x90 cells, ANSI half-block encoding under 1 ms per
   frame. Budgets: steady dirty frame <= 100 KiB; full frame / scene cut <= 256 KiB.
   #4 measures 55,765 bytes full and 267 bytes for a 25-cell dirty frame; real
-  content normalizes to about 190-238 KB full and 25-91 KB dirty. Real
-  320x90 / 320x120 at 1 fps use per-size budgets: full 512 KiB / 768 KiB,
-  dirty 160 KiB / 256 KiB; multiple panes add. The historical 960x360 row
-  (5 MiB full / 2 MiB dirty) remains in ADR-0001 but that unit is no longer
-  current. The largest current pose unit is 550x336 at 1 fps; larger or more
-  detailed frames go to L2; no lossy quantization.
+  content normalizes to about 190-238 KB full and 25-91 KB dirty. The current
+  shot0 bundle is 160 cells wide and 54-97 rows at 30 fps with
+  `transparency: none`; 160x97 is 8% above the 160x90 budget, and the
+  historical 320x90 / 550x336 / 960x360 measurements remain in ADR-0001.
+  Larger or more detailed frames go to L2; no lossy quantization.
 - **Core envelope:** 1920x1080 cells (the existing core envelope) and
   3840x1080 cells (contract-exact 4K UHD half-block, 3840x2160 pixels) at
   60 fps. This is a directional target for the pure render core, not an
@@ -149,9 +152,9 @@ cargo run --example ansi_play -- <bundle-dir> 0 12
   fill/ANSI probe.
 - **Asset scale:** multi-unit, multi-frame synthetic bundles. No upstream
   content or assets enter this repository; fixtures are synthetic.
-- **Current upstream dimensions (metadata only, 2026-11-12):** 13 bundles /
-  27 units / 740 frames. Animated units are 160x90 at 30 fps (6 clips, 315
-  unique frames); pose units are 320x90, 320x120, 550x336, and 550x240 at
-  1 fps; cutout units are 160x90 keyed versions. The former 960x360 unit was
-  removed. The benchmark uses synthetic pixels at these dimensions; no upstream
-  content enters this repository.
+- **Current upstream dimensions (metadata only, 2026-11-13):** one bundle,
+  `shot0-2026-11-13`: 19 units / 1,783 frames / contract 3.0 /
+  `transparency: none`. All units are 160 cells wide at 30 fps; row counts are
+  90, 97, 72, 54 (and 69). The old 13-bundle / 27-unit baseline is retired
+  from upstream git. The benchmark uses synthetic pixels at these dimensions;
+  no upstream content enters this repository.

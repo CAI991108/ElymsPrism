@@ -27,13 +27,13 @@
 
 ## 现在到哪了
 
-v0/L1 已完成：#1–#5 全部闭环（契约解析、纯渲染核心、ANSI 半块适配器、舞台 pane），64 个测试与 CI 通过；真实 bundle 已能按原生尺寸播放。
+v0/L1 已完成：#1–#5 全部闭环（契约解析、纯渲染核心、ANSI 半块适配器、舞台 pane），73 个测试与 CI 通过；真实 bundle 已能按原生尺寸播放。
 
-当前上游基线（2026-11-12）：13 个 bundle / 27 个单元 / 740 帧。动画是 160×90 / 30fps（6 段、315 帧）；另有 320×90/120 与 550×336/240 的 1fps 姿态 92 帧、6 个键色 cutout 单元、以及 3 个 chatbox 单元 18 帧。960×360 已取消，当前最大单元是 550×336。
+当前上游基线（2026-11-13）：`assets/bundles/shot0-2026-11-13`，19 个单元 / 1,783 帧 / 139.6 MB，契约 3.0；五种 grid（160×90、160×97、160×72、160×54 等），`transparency: none`。旧的 13 个 bundle / 27 单元已退出 git，移到上游 work/retired。
 
-L1 已知边界：动画目标为 160×90 格；更大尺寸是 1fps 姿态；L1 无缩放、帧里没有 alpha 通道。字节预算口径见 [ADR-0001](docs/adr/0001-stack.md)，输入与 L2 尚未做。
+L1 已知边界：当前输入 cell 宽 160；行数由裁剪比例决定（54–97）。L1 无缩放、帧里没有 alpha 通道；本批没有 key 透明。字节预算口径见 [ADR-0001](docs/adr/0001-stack.md)，输入与 L2 尚未做。
 
-**契约 v3（2026-11-12）**：`transparency` 口径已定稿（[ADR-0002](docs/adr/0002-contract-v3-transparency.md)），协议侧（契约 / schema / 检查器 / `fixtures/bundle-key`）已落地；Rust 解析器与 L1 透明编码是 [#12](https://github.com/CAI991108/ElymsPrism/issues/12) / [#13](https://github.com/CAI991108/ElymsPrism/issues/13)。
+**契约 v3（2026-11-12）**：`transparency` 口径已定稿（[ADR-0002](docs/adr/0002-contract-v3-transparency.md)）。协议侧（契约 / schema / 检查器 / `fixtures/bundle-key`）与 Rust 解析器（[#12](https://github.com/CAI991108/ElymsPrism/issues/12)）已落地；L1 透明格编码 [#13](https://github.com/CAI991108/ElymsPrism/issues/13) 尚未实现，本批 `transparency: none` 不受影响。
 
 | 路径 | 是什么 |
 | --- | --- |
@@ -46,7 +46,7 @@ L1 已知边界：动画目标为 160×90 格；更大尺寸是 1fps 姿态；L1
 | fixtures/bundle-multi/ | 两单元 5 帧合成夹具，覆盖索引 / 排序 |
 | fixtures/bundle-key/ | 契约 v3 两单元 5 帧：key 与 none 两种透明模式 |
 | tools/check_bundle.py | 契约的一致性检查器（纯标准库，接受 major 2 与 3） |
-| src/bundle/ | 契约严格解析器：PPM P6、索引 ↔ meta、SHA-256（v2；v3 见 #12） |
+| src/bundle/ | 契约严格解析器：PPM P6、索引 ↔ meta、SHA-256（major 2 + 3，含 transparency） |
 | src/render/ | 纯渲染核心：Framebuffer / Layer / Replayer（不碰终端、不读时钟） |
 | src/adapter/ | ANSI 半块适配器：真彩 SGR、脏 cell、游程、同步刷新 |
 | src/stage/ | 舞台 pane 分区：Layout / Stage / PaneView、边框与最小尺寸 |
@@ -68,12 +68,9 @@ cargo build --release --target x86_64-unknown-linux-musl
 
 ## 下一阶段
 
-契约 v3（透明口径）已定稿，实现拆成两张票，都在 Arch 上做：
+契约 v3（透明口径）的协议侧与 Rust 解析器已完成（#12）；L1 透明格编码 [#13](https://github.com/CAI991108/ElymsPrism/issues/13) 仍开放，但本批 shot0 是 `transparency: none`，不阻塞。
 
-- [#12 实现：契约 v3 严格解析（transparency，major 2 + 3）](https://github.com/CAI991108/ElymsPrism/issues/12)
-- [#13 适配器：L1 透明格编码（4 种半块 + SGR 49）](https://github.com/CAI991108/ElymsPrism/issues/13)，阻塞在 #12 后面
-
-上游内容迁移票：[Project-Elyms #37](https://github.com/CAI991108/Project-Elyms/issues/37)（27 单元补 `transparency`、导入器改键色）。
+当前上游已把 19 个 shot0 单元迁到 v3 并落在 `assets/bundles/shot0-2026-11-13`；引擎现在能读取并通过检查。下一步是终端预览这批 160 宽单元，决定 L1 清晰度是否够，还是走 2×/L2。
 
 其余决策票按 2026-11-12 的真实需求收窄：[#6](https://github.com/CAI991108/ElymsPrism/issues/6) L2 **defer**（[#7](https://github.com/CAI991108/ElymsPrism/issues/7) 继续 blocked）、[#8](https://github.com/CAI991108/ElymsPrism/issues/8) / [#9](https://github.com/CAI991108/ElymsPrism/issues/9) 输入层**暂缓**、[#11](https://github.com/CAI991108/ElymsPrism/issues/11) 收窄为 shot playback（等 pose-01 素材）。上游资产制作仍由 Project Elyms 负责，本仓只消费契约 v2/v3 bundle。
 
