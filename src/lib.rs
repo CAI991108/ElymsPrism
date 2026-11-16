@@ -5,6 +5,7 @@
 
 pub mod adapter;
 pub mod bundle;
+pub mod playback;
 pub mod render;
 pub mod stage;
 
@@ -13,7 +14,8 @@ pub use bundle::{
     Bundle, Error as BundleError, Frame, Grid, PixelFormat, Public, Source, Transparency, Unit,
 };
 pub use render::{
-    Cell, Framebuffer, GridMismatch, Layer, PlaybackState, ReplayError, Replayer, Rgb, Time,
+    Cell, Fill, FrameRef, Framebuffer, GridMismatch, Layer, PlaybackState, ReplayError, Replayer,
+    Rgb, Segment, Time, Timeline, TimelineError, Track,
 };
 pub use stage::{
     Axis, BorderStyle, Layout, LayoutError, PaneId, PaneSpec, PaneView, Ratio, Rect, Stage,

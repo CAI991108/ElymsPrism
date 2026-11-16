@@ -13,6 +13,8 @@
 
 mod framebuffer;
 mod replay;
+mod timeline;
 
 pub use framebuffer::{Cell, Framebuffer, GridMismatch, Layer, Rgb};
 pub use replay::{PlaybackState, ReplayError, Replayer, Time};
+pub use timeline::{Fill, FrameRef, Segment, Timeline, TimelineError, Track};

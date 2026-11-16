@@ -145,6 +145,63 @@ cargo run --example stage_demo -- 8
 cargo run --example ansi_play -- <bundle-dir> 0 12
 ```
 
+## Segment timeline (#15, draft)
+
+`src/render/timeline.rs` is the pure playback mapping on top of the replayer:
+
+- a `Timeline` has one `fps`, a tick count, and one or more `Track`s;
+- a `Track` is a contiguous sequence of `Segment`s covering `[0, ticks)`;
+- a `Segment` names a unit, a frame range `start..end`, a tick range `t0..t1`,
+  and `Fill::Hold` (play once, hold the last frame) or `Fill::Loop` (loop the
+  range until the segment ends);
+- `Timeline::frame_at(track, tick)` is the only entry point: same timeline and
+  tick always select the same unit/frame. It never reads a clock or the
+  environment. The host turns wall time into a tick.
+
+The timeline is **host-side shot data, not bundle contract**. `src/playback.rs`
+reads the JSON below, validates it against a loaded `Bundle`, and resolves each
+segment's unit fps and grid:
+
+```json
+{
+  "version": 1,
+  "fps": 30,
+  "ticks": 584,
+  "tracks": [
+    {
+      "name": "window-a",
+      "segments": [
+        {"unit": "pose-01-idle", "start": 0, "end": 90,
+         "t0": 0, "t1": 90, "fill": "hold"},
+        {"unit": "pose-01-talk", "start": 0, "end": 180,
+         "t0": 90, "t1": 584, "fill": "loop"}
+      ]
+    }
+  ]
+}
+```
+
+Every track must cover every tick exactly once, and all units on one track must
+share a grid: one terminal window cannot resize mid-shot. Unknown keys, gaps,
+overlaps, empty ranges, and frame ranges past a unit are rejected with the
+track/segment location.
+
+`examples/shot_play.rs` plays one track per process:
+
+```bash
+cargo build --release --example shot_play
+target/release/examples/shot_play \
+  --bundle <bundle-dir> --timeline <axis.json> --track window-a \
+  --wait-for /tmp/start --ready /tmp/ready-a
+```
+
+The host writes one shared Unix start epoch to `--wait-for` after every player
+has written its `--ready` file, so several windows play different tracks against
+one clock. `--hash` renders every tick without a terminal and prints one digest;
+`--at <seconds>` renders one tick for seek checks. `tests/timeline.rs` covers
+hold/loop boundaries, validation, and the same tick rendering the same bytes on
+the synthetic `fixtures/bundle-multi`.
+
 ## Performance envelope
 
 - **L1 minimum (v0):** 160x90 cells, ANSI half-block encoding under 1 ms per
