@@ -29,6 +29,11 @@
 
 v0/L1 已完成：#1–#5 全部闭环（契约解析、纯渲染核心、ANSI 半块适配器、舞台 pane），加上 v3 透明格编码（#13）共 90 个测试与 CI 通过；真实 bundle 已能按原生尺寸播放。2026-11-16 清晰度定案 L1 160；Shot 1 v0 的多窗口共享时间轴切片已跑（#15，`faf351e`）。
 
+**2026-11-17：引擎第一次进正式成片。** 上游 Shot 1 的 base 基线录完（19.45 s / 583 帧），
+角色 pane 由本仓的 `shot_play` 例程逐帧渲染 —— `--bundle` + `--timeline` + `--track char`，
+`--wait-for` / `--ready` 跟录制对齐，`--hold-ms` 保持尾帧。成片里的角色不是录屏素材，是本仓画的。
+跑的仍是开发树里的 `examples/shot_play`，不是发布二进制；钉版本因此还是 `pending`。
+
 当前上游基线（2026-11-13）：`assets/bundles/shot0-2026-11-13`，19 个单元 / 1,783 帧 / 139.6 MB，契约 3.0；五种 grid（160×90、160×97、160×72、160×54 等），`transparency: none`。旧的 13 个 bundle / 27 单元已退出 git，移到上游 work/retired。
 
 L1 已知边界：当前输入 cell 宽 160；行数由裁剪比例决定（54–97）。L1 无缩放、帧里没有 alpha 通道；本批 shot0 全为 `transparency: none`，但引擎已支持 key 透明（#13）。字节预算口径见 [ADR-0001](docs/adr/0001-stack.md)，输入与 L2 尚未做。
@@ -73,9 +78,11 @@ cargo build --release --target x86_64-unknown-linux-musl
 
 契约 v3（透明口径）的协议侧、Rust 解析器（#12）与 L1 透明格编码（#13）已完成；本批 shot0 是 `transparency: none`，透明能力已可由 key 束使用。
 
-当前上游已把 19 个 shot0 单元迁到 v3 并落在 `assets/bundles/shot0-2026-11-13`；引擎现在能读取并通过检查。清晰度已定 L1 160（不做 2×/L2）。Shot 1 v0 已能按 host 侧段轴多窗口同步播放（8 窗口 + 2 终端，584 ticks，两次哈希一致）；下一步看片定场景、透明与段轴（#11 / 上游 #38）。
+当前上游已把 19 个 shot0 单元迁到 v3 并落在 `assets/bundles/shot0-2026-11-13`；引擎现在能读取并通过检查。清晰度已定 L1 160（不做 2×/L2）。Shot 1 v0 已能按 host 侧段轴多窗口同步播放（8 窗口 + 2 终端，584 ticks，两次哈希一致）。
 
-其余决策票按 2026-11-12 的真实需求收窄：[#6](https://github.com/CAI991108/ElymsPrism/issues/6) L2 **defer**（[#7](https://github.com/CAI991108/ElymsPrism/issues/7) 继续 blocked）、[#8](https://github.com/CAI991108/ElymsPrism/issues/8) / [#9](https://github.com/CAI991108/ElymsPrism/issues/9) 输入层**暂缓**、[#11](https://github.com/CAI991108/ElymsPrism/issues/11) 先由 Shot 1 v0 实物反推（2026-11-16，不再先盲定）。上游资产制作仍由 Project Elyms 负责，本仓只消费契约 v2/v3 bundle。
+**Shot 1 已经交付，所以 #14 / #17 的验收对象变了。** 上游 2026-11-17 录完 base 基线并合成整片，角色 pane 就是本仓画的。两票此前没有可对照的实物，现在有：`shot1-full-1080p-bgm.mp4`（19.45 s / 583 帧）＋ 上游 `assets/shot1/MANIFEST.json` 里 30 个带 sha256 的渲染。建议把它们改写成「**引擎复现这条 19.45 s**」—— 同样输入出同样字节，而不是继续悬着等一个没有实物的交付面。
+
+其余决策票按 2026-11-12 的真实需求收窄：[#6](https://github.com/CAI991108/ElymsPrism/issues/6) L2 **defer**（[#7](https://github.com/CAI991108/ElymsPrism/issues/7) 继续 blocked）、[#8](https://github.com/CAI991108/ElymsPrism/issues/8) / [#9](https://github.com/CAI991108/ElymsPrism/issues/9) 输入层**暂缓**、[#11](https://github.com/CAI991108/ElymsPrism/issues/11) 先由 Shot 1 实物反推（2026-11-16，不再先盲定）。上游资产制作仍由 Project Elyms 负责，本仓只消费契约 v2/v3 bundle。
 
 ## 内容从哪来
 

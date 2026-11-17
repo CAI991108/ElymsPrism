@@ -49,7 +49,17 @@
 | --- | --- |
 | 本仓支持的契约 major | `2`、`3`（解析器 [#12](https://github.com/CAI991108/ElymsPrism/issues/12) 与 L1 透明编码 [#13](https://github.com/CAI991108/ElymsPrism/issues/13) 均已完成） |
 | 当前上游内容束（2026-11-13） | `assets/bundles/shot0-2026-11-13`：19 单元 / 1,783 帧 / 139.6 MB / 契约 3.0 / `transparency: none` |
+| 本仓在成片里的位置（2026-11-17） | 上游 Shot 1 的角色 pane 由本仓 `shot_play` 例程渲染；成片 `shot1-full-1080p-bgm.mp4`，1920×1080 / 19.45 s / 583 帧 |
 | 上游钉的本仓版本 | 见上游 `docs/ENGINE.md`（v0 未发布，故为 `pending`） |
+
+**2026-11-17：本仓第一次进正式成片。** 上游 `tools/shot1/seg1.py` 与 `seg2.py` 起
+`shot_play --bundle <束> --timeline <段轴> --track char`，由本仓逐帧输出 ANSI 半块到 foot；
+`--wait-for` / `--ready` 跟录制对齐，`--hold-ms` 保持尾帧。
+上游成片里那段角色**不是录屏素材，是本仓画的**。
+这意味着引擎已经不只被「检查」过，而是被一条 19.45 s 的成片采纳过。
+
+> 注意：这次跑的是开发树里的 `target/release/examples/shot_play`，**不是发布二进制**；
+> 钉版本仍是 `pending`。等发版后要按 §5 的流程重新走一遍，确认同一束、同一段轴出同样字节。
 
 **变更流程**：契约任何字段增删 → 本仓升 major → 在本文档写迁移说明 → 上游更新 `docs/ENGINE.md` 的钉版本。
 协议先于实现；两边文档一起改。
