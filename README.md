@@ -80,7 +80,7 @@ cargo build --release --target x86_64-unknown-linux-musl
 
 当前上游已把 19 个 shot0 单元迁到 v3 并落在 `assets/bundles/shot0-2026-11-13`；引擎现在能读取并通过检查。清晰度已定 L1 160（不做 2×/L2）。Shot 1 v0 已能按 host 侧段轴多窗口同步播放（8 窗口 + 2 终端，584 ticks，两次哈希一致）。
 
-**Shot 1 已经交付，#14 / #17 已按实物改写（2026-11-17）。** 上游录完 base 基线并合成整片，角色 pane 就是本仓画的。两票不再悬着等一个没有实物的交付面：**#14** 收窄成「引擎只负责角色 pane，其余 pane 是租来的真实终端」，并要收口 #16（宿主 cue/事件流 —— 这支成片没用到它）；**#17** 改成对照成片的验收，四条判据里第 1 条已经落进 CI：`tests/shot_play_production.rs` 用合成夹具锁了 148 / 436 tick 两个生产形状的黄金摘要。
+**Shot 1 已经交付，#14 / #17 已按实物改写（2026-11-17）。** 上游录完 base 基线并合成整片，角色 pane 就是本仓画的。两票不再悬着等一个没有实物的交付面：**#14** 收窄成「引擎只负责角色 pane，其余 pane 是租来的真实终端」，并要收口 #16（宿主 cue/事件流 —— 这支成片没用到它）；**#17** 改成对照成片的验收，四条判据里第 1 条已经落进 CI：`tests/shot_play_production.rs` 用合成夹具锁了 148 / 436 tick 两个生产形状的黄金摘要。**四条判据 2026-11-17 全部跑过，#14 / #16 / #17 均已关票。**
 
 其余决策票按 2026-11-12 的真实需求收窄：[#6](https://github.com/CAI991108/ElymsPrism/issues/6) L2 **defer**（[#7](https://github.com/CAI991108/ElymsPrism/issues/7) 继续 blocked）、[#8](https://github.com/CAI991108/ElymsPrism/issues/8) / [#9](https://github.com/CAI991108/ElymsPrism/issues/9) 输入层**暂缓**、[#11](https://github.com/CAI991108/ElymsPrism/issues/11) 先由 Shot 1 实物反推（2026-11-16，不再先盲定）。上游资产制作仍由 Project Elyms 负责，本仓只消费契约 v2/v3 bundle。
 
