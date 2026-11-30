@@ -21,7 +21,7 @@
 - 终极目标是 **4K / 60 fps**；Rust 的零 GC、无运行时和可预测延迟比“少装一点工具链”更重要；
 - 上游资产的单元可能更高清、帧数可能更多。**160×90 只是 L1 终端的最小测试，不是唯一的性能目标。**
 
-2026-11-10 只读规格授权后，本 ADR 读取了上游 `assets/bundles/chatbox-2026-11-10/bundle.json`、三个 `units/*/meta.json` 与 `docs/ENGINE.md`；没有直接查看帧像素，只通过本仓 `tools/check_bundle.py` 读取帧字节做交接摘要校验；没有读取 `persona/`、`assets/raw/` 或 `work/nte_extract/`，也没有复制内容。2026-11-10 的真实 bundle 是 **3 单元 / 18 帧**，grid 为 **320×90、320×120、960×360 cells**（HD 单元为 960×720 像素），fps 为 1；2026-11-12 的基线已更新，见下文「上游基线更新（2026-11-12）」。性能标准按**参数化信封**定义，真实规模以 bundle 的 `grid` / `frames` 为准；合成夹具只使用尺寸，不使用上游像素。上游访问边界见 [docs/UPSTREAM.md](../UPSTREAM.md) §7，审计见下文。
+2026-11-10 只读规格授权后，本 ADR 读取了上游 `assets/bundles/chatbox-2026-11-10/bundle.json`、三个 `units/*/meta.json` 与 `docs/ENGINE.md`；没有直接查看帧像素，只通过本仓 `tools/check_bundle.py` 读取帧字节做交接摘要校验；没有读取 `persona/`、`assets/raw/` 或 `work/nte_extract/`，也没有复制内容。2026-11-10 的真实 bundle 是 **3 单元 / 18 帧**，grid 为 **320×90、320×120、960×360 cells**（HD 单元为 960×720 像素），fps 为 1；2026-11-12 的基线已更新，见下文「上游基线更新（2026-11-12）」。性能标准按**参数化信封**定义，真实规模以 bundle 的 `grid` / `frames` 为准；合成夹具只使用尺寸，不使用上游像素。上游访问边界见 [docs/UPSTREAM.md](../UPSTREAM.md) §6，审计见下文。
 
 ## 决策
 
@@ -187,7 +187,7 @@ grid             cells    encode ms        fps  bytes/frame        MiB/s    fill
 - `~/项目/Project-Elyms/docs/ENGINE.md`
 - 目录名清单（`work/`、`tools/`、`docs/`、`assets/bundles/`；只列名字）
 
-只读取 manifest / meta / engine 文档与目录名；未直接查看 PPM 像素内容；`check_bundle.py` 为交接校验读取了帧字节并计算 SHA-256，只输出 `3 unit(s), 18 frame(s), contract 2.0` 的摘要，全部单元 OK；未打印 / 复制像素。未读取 `persona/`、`assets/raw/`、`work/nte_extract/`，未复制内容。上游写入：无。边界见 [docs/UPSTREAM.md](../UPSTREAM.md) §7。
+只读取 manifest / meta / engine 文档与目录名；未直接查看 PPM 像素内容；`check_bundle.py` 为交接校验读取了帧字节并计算 SHA-256，只输出 `3 unit(s), 18 frame(s), contract 2.0` 的摘要，全部单元 OK；未打印 / 复制像素。未读取 `persona/`、`assets/raw/`、`work/nte_extract/`，未复制内容。上游写入：无。边界见 [docs/UPSTREAM.md](../UPSTREAM.md) §6。
 
 ### 上游基线更新（2026-11-12）
 

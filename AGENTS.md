@@ -15,10 +15,11 @@ v0 只做 L1：ANSI 半块 + 真彩（任何终端）。
 3. 不做终端模拟器
 4. 浏览器适配器放在最后一级
 
-## 3. 内容边界
+## 3. 内容边界（2026-11-30 修订）
 
-- 本仓**不认识任何角色/作品**；不写角色名、作品名、台词、设定、人格文本。
-- 不放官方素材、录屏、贴图、音频；测试夹具必须是合成源。
+- 本仓是 **ElymsPrism**，可以出现项目名 / 角色名 `Elyms`；不再要求「不认识任何角色」。
+- 但**不放角色内容**：官方素材、录屏、贴图、音频、台词、设定文本、人格文本仍然不进本仓；
+  测试夹具必须是合成源。
 - 内容只以**内容束目录**过界；不按上游目录结构写代码。
 - public 是三态：true / false / null；发布路径**只接受 true**；null 与 false 一律拒绝。
 - 引擎不读 URL、不连数据库、不跨仓拉内容。
@@ -27,15 +28,15 @@ v0 只做 L1：ANSI 半块 + 真彩（任何终端）。
 
 | | 上游（实例） | 本仓（引擎） |
 | --- | --- | --- |
-| 仓库 | https://github.com/CAI991108/Project-Elyms（private） | 本仓 |
+| 仓库 | Project-Elyms（private 实例仓） | 本仓 |
 | 单门 | docs/ENGINE.md | docs/UPSTREAM.md |
 | 契约 | 消费 v2 | 定义 v2 |
 | 依赖 | → 引擎（钉版本） | 不依赖上游 |
 
 规则：
 
-- **本仓只读 docs/UPSTREAM.md 与 docs/CONTRACT.md**；不要按上游目录结构写代码。上游规格读取边界见 docs/UPSTREAM.md §7。
-- **上游默认只读规格**：`bundle.json` / `meta.json` / `docs/ENGINE.md` / 引擎相关 ADR 可读；帧字节、`persona/`、`assets/raw/`、其他非引擎文档、上游写入按任务授权。
+- **本仓只读 docs/UPSTREAM.md 与 docs/CONTRACT.md**；不要按上游目录结构写代码。上游读取边界见 docs/UPSTREAM.md §6。
+- **上游默认只读规格**：`bundle.json` / `meta.json` / `docs/ENGINE.md` / 引擎相关 ADR 可读；帧字节、角色 / 素材内容、上游写入按任务授权。
 - 契约任何字段增删 → **本仓升 major** → 在 docs/UPSTREAM.md 写迁移说明 → 上游更新 docs/ENGINE.md 的钉版本。
 - **CI 不跨仓**：本仓只用 `fixtures/` 下的合成源夹具（`bundle` 3 帧；`bundle-multi` 2 单元 5 帧）；任何一边单独 clone 都能跑测试。
 - 交接形态：上游 tools/funnel 产 bundle 目录 → 本仓 tools/check_bundle.py 校验 → 引擎消费。不传 URL/DB。

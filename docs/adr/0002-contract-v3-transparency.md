@@ -80,4 +80,4 @@ L2：透明像素 → `alpha = 0`，其余 → `alpha = 255`（硬边）。任�
 
 ## 上游只读审计（2026-11-12）
 
-读取的规格路径：`assets/bundles/*/bundle.json`（13）、`units/*/meta.json`（27）、`docs/ENGINE.md`、`docs/spec/060-playback-format.md`、`docs/health/HEALTH-2026-11-12.md`、`tools/shot0/import_pose.py`、`tools/shot0/RAW-CUT.md`；用 `tools/check_bundle.py` 对 13 个 bundle 做交接校验（只读摘要）。未读取帧像素；未读取 `persona/`、`assets/raw/`、`work/nte_extract/`；未写上游内容。边界见 [docs/UPSTREAM.md](../UPSTREAM.md) §7。
+读取的规格路径：`assets/bundles/*/bundle.json`（13）、`units/*/meta.json`（27）、`docs/ENGINE.md`、`docs/spec/060-playback-format.md`、`docs/health/HEALTH-2026-11-12.md`、`tools/shot0/import_pose.py`、`tools/shot0/RAW-CUT.md`；用 `tools/check_bundle.py` 对 13 个 bundle 做交接校验（只读摘要）。未读取帧像素；未读取 `persona/`、`assets/raw/`、`work/nte_extract/`；未写上游内容。边界见 [docs/UPSTREAM.md](../UPSTREAM.md) §6。
