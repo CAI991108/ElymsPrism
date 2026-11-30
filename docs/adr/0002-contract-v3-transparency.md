@@ -2,7 +2,7 @@
 
 - 状态：**Accepted**
 - 日期：2026-11-12
-- 关联：引擎 [#10](https://github.com/CAI991108/ElymsPrism/issues/10)（契约 v3 候选 / 升级口径）；上游 `docs/spec/060-playback-format.md` §2
+- 关联：引擎 [#10](https://github.com/CAI991108/ElymsPrism/issues/10)（契约 v3 候选 / 升级口径）；上游实例仓的播放格式指定（私有）§2
 - 决策者：CAI991108（确认：按 C，升 major，schema / 检查器 / 夹具 / 两边文档一起改）
 
 ## 背景
@@ -80,4 +80,4 @@ L2：透明像素 → `alpha = 0`，其余 → `alpha = 255`（硬边）。任�
 
 ## 上游只读审计（2026-11-12）
 
-读取的规格路径：`assets/bundles/*/bundle.json`（13）、`units/*/meta.json`（27）、`docs/ENGINE.md`、`docs/spec/060-playback-format.md`、`docs/health/HEALTH-2026-11-12.md`、`tools/shot0/import_pose.py`、`tools/shot0/RAW-CUT.md`；用 `tools/check_bundle.py` 对 13 个 bundle 做交接校验（只读摘要）。未读取帧像素；未读取 `persona/`、`assets/raw/`、`work/nte_extract/`；未写上游内容。边界见 [docs/UPSTREAM.md](../UPSTREAM.md) §6。
+读取的规格路径：`assets/bundles/*/bundle.json`（13）、`units/*/meta.json`（27）、`docs/ENGINE.md`、上游的播放格式指定与健康检查（均为私有）、`tools/shot0/import_pose.py`、`tools/shot0/RAW-CUT.md`；用 `tools/check_bundle.py` 对 13 个 bundle 做交接校验（只读摘要）。未读取帧像素；未读取 `persona/`、`assets/raw/`、`work/nte_extract/`；未写上游内容。边界见 [docs/UPSTREAM.md](../UPSTREAM.md) §6。

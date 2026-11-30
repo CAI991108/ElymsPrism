@@ -180,18 +180,18 @@ grid             cells    encode ms        fps  bytes/frame        MiB/s    fill
 
 ### 上游只读审计（2026-11-10）
 
-读取的规格路径：
+读取的规格路径（上游实例仓，私有；只记路径形态，不记本机绝对路径）：
 
-- `~/项目/Project-Elyms/assets/bundles/chatbox-2026-11-10/bundle.json`
-- `~/项目/Project-Elyms/assets/bundles/chatbox-2026-11-10/units/*/meta.json`（3 个）
-- `~/项目/Project-Elyms/docs/ENGINE.md`
+- `assets/bundles/<slug>/bundle.json`
+- `assets/bundles/<slug>/units/*/meta.json`（3 个）
+- `docs/ENGINE.md`
 - 目录名清单（`work/`、`tools/`、`docs/`、`assets/bundles/`；只列名字）
 
 只读取 manifest / meta / engine 文档与目录名；未直接查看 PPM 像素内容；`check_bundle.py` 为交接校验读取了帧字节并计算 SHA-256，只输出 `3 unit(s), 18 frame(s), contract 2.0` 的摘要，全部单元 OK；未打印 / 复制像素。未读取 `persona/`、`assets/raw/`、`work/nte_extract/`，未复制内容。上游写入：无。边界见 [docs/UPSTREAM.md](../UPSTREAM.md) §6。
 
 ### 上游基线更新（2026-11-12）
 
-读取的规格路径：`assets/bundles/*/bundle.json`（13 个）、`units/*/meta.json`（27 个）、`docs/ENGINE.md`、`docs/spec/060-playback-format.md`；用 `tools/check_bundle.py` 对 13 个 bundle 做交接校验，只读摘要。
+读取的规格路径：`assets/bundles/*/bundle.json`（13 个）、`units/*/meta.json`（27 个）、`docs/ENGINE.md`、上游的播放格式指定（私有，不在本仓分发）；用 `tools/check_bundle.py` 对 13 个 bundle 做交接校验，只读摘要。
 
 结果：13 bundles / 27 units / 740 frames / 116.6 MiB（122,238,300 B）；contract 2.0；全部 `public: true`；13/13 通过 checker。动画 160×90 / 30fps（6 段、315 个独特帧）；姿态 320×90/120、550×336/240 共 92 帧（1fps）；cutout 6 单元；chatbox 3 单元 18 帧。960×360 已取消，当前最大 550×336。所有 `source_commit` 为 null，`license` 为 `unlicensed`；前者影响可追溯，后者影响发布口径。
 

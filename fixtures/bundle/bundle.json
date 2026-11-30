@@ -1,8 +1,8 @@
 {
   "version": "2.0",
   "generated_at": "2026-11-09T23:59:00+08:00",
-  "generated_by": "project-elyms/tools/funnel (fixture)",
-  "source_repo": "https://github.com/CAI991108/Project-Elyms",
+  "generated_by": "elymsprism/fixtures (synthetic)",
+  "source_repo": "https://github.com/CAI991108/ElymsPrism",
   "source_commit": null,
   "units": [
     {

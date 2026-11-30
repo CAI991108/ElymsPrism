@@ -21,10 +21,10 @@ fn single_unit_fixture_matches_golden_digests() {
 
     assert_eq!(bundle.version, "2.0");
     assert_eq!(bundle.generated_at, "2026-11-09T23:59:00+08:00");
-    assert_eq!(bundle.generated_by, "project-elyms/tools/funnel (fixture)");
+    assert_eq!(bundle.generated_by, "elymsprism/fixtures (synthetic)");
     assert_eq!(
         bundle.source_repo,
-        "https://github.com/CAI991108/Project-Elyms"
+        "https://github.com/CAI991108/ElymsPrism"
     );
     assert_eq!(bundle.source_commit, None);
     assert_eq!(
