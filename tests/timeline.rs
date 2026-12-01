@@ -245,3 +245,35 @@ fn same_tick_renders_the_same_bytes() {
         );
     }
 }
+
+#[test]
+fn seek_floors_to_a_tick_and_clamps_past_the_end() {
+    // TIMELINE_JSON is 4 fps × 20 ticks.
+    let timeline = playback::load_json(TIMELINE_JSON, &multi()).expect("timeline must load");
+
+    // Exact tick boundaries and the interior of a tick.
+    assert_eq!(timeline.tick_at(0.0).expect("in range"), 0);
+    assert_eq!(timeline.tick_at(0.24).expect("inside tick 0"), 0);
+    assert_eq!(timeline.tick_at(0.25).expect("tick 1"), 1);
+    assert_eq!(timeline.tick_at(0.74).expect("inside tick 2"), 2);
+    assert_eq!(timeline.tick_at(4.75).expect("last tick"), 19);
+
+    // Past the end clamps to the final tick instead of failing.
+    assert_eq!(timeline.tick_at(5.0).expect("clamps"), 19);
+    assert_eq!(timeline.tick_at(1_000_000.0).expect("clamps"), 19);
+}
+
+#[test]
+fn seek_rejects_negative_and_non_finite_times() {
+    let timeline = playback::load_json(TIMELINE_JSON, &multi()).expect("timeline must load");
+
+    for bad in [-0.001, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let error = timeline.tick_at(bad).expect_err("must reject");
+        assert_eq!(error.location(), "seek");
+        assert!(
+            error.message().contains("finite and >= 0"),
+            "unexpected message for {bad}: {}",
+            error.message()
+        );
+    }
+}

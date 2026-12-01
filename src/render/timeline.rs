@@ -110,6 +110,22 @@ impl Timeline {
         self.tracks.iter().find(|track| track.name == name)
     }
 
+    /// The tick a seek to `seconds` lands on.
+    ///
+    /// Floor, then clamp to the last tick: seeking past the end shows the final
+    /// frame rather than failing. Negative or non-finite input is an error, not
+    /// a silent zero. Nothing here reads a clock.
+    pub fn tick_at(&self, seconds: f64) -> Result<u64, TimelineError> {
+        if !seconds.is_finite() || seconds < 0.0 {
+            return Err(TimelineError::new(
+                "seek",
+                format!("time must be finite and >= 0, got {seconds}"),
+            ));
+        }
+        let tick = (seconds * self.fps).floor() as u64;
+        Ok(tick.min(self.ticks - 1))
+    }
+
     /// The frame for `track` at `tick`.
     ///
     /// `tick` must be in `[0, ticks)`. The same timeline and tick always return

@@ -39,7 +39,7 @@ cargo run -- check fixtures/bundle
 
 | 项 | 值 |
 | --- | --- |
-| 本仓版本 | `v0.1.0`（2026-11-30） |
+| 本仓版本 | `v0.1.1`（2026-12-01；`v0.1.0` 同日发布） |
 | 支持的契约 major | `2`、`3` |
 | 契约 v3 透明口径 | `{"mode":"none"}` 或 `{"mode":"key","color":"#RRGGBB"}`；见 [ADR-0002](adr/0002-contract-v3-transparency.md) |
 | 上游钉的本仓版本 | 由上游维护；本仓不依赖具体钉法 |
