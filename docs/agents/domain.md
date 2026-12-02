@@ -19,7 +19,7 @@ Single-context repo:
 
 ```
 /
-├── GLOSSARY.md
+├── GLOSSARY.md   # lazily created by /domain-modeling on first use
 ├── docs/adr/
 │   ├── 0001-stack.md
 │   └── 0002-contract-v3-transparency.md
