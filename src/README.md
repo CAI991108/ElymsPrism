@@ -197,10 +197,25 @@ target/release/examples/shot_play \
 
 The host writes one shared Unix start epoch to `--wait-for` after every player
 has written its `--ready` file, so several windows play different tracks against
-one clock. `--hash` renders every tick without a terminal and prints one digest;
-`--at <seconds>` renders one tick for seek checks. `tests/timeline.rs` covers
-hold/loop boundaries, validation, and the same tick rendering the same bytes on
-the synthetic `fixtures/bundle-multi`.
+one clock.
+
+That wait is **bounded**: `--wait-timeout <seconds>` sets the deadline (default
+30 s). If the host never writes the file the player exits with
+
+```
+shot_play: /tmp/start: host did not write a start timestamp within 30.0s
+```
+
+instead of hanging forever — a dead host must not leave a recording process
+stuck. `playback::resolve_start` owns this; `tests/playback_start.rs` covers the
+deadline, a late file, a blank file, and non-numeric content.
+
+`--hash` renders every tick without a terminal and prints one digest;
+`--at <seconds>` renders one tick for seek checks, resolved by
+`Timeline::tick_at` (floor, then clamp to the last tick; negative or non-finite
+input is an error). `tests/timeline.rs` covers hold/loop boundaries, validation,
+seek rounding and clamping, and the same tick rendering the same bytes on the
+synthetic `fixtures/bundle-multi`.
 
 ## Performance envelope
 

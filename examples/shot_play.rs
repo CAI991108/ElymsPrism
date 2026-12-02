@@ -7,15 +7,14 @@
 //! Usage:
 //!   shot_play --bundle <dir> --timeline <file> --track <name>
 //!             [--wait-for <start-file>] [--ready <ready-file>]
-//!             [--start-at <unix-seconds>] [--hold-ms <ms>]
-//!             [--hash | --at <seconds>]
+//!             [--start-at <unix-seconds>] [--wait-timeout <seconds>]
+//!             [--hold-ms <ms>] [--hash | --at <seconds>]
 //!
 //! `--hash` renders every tick without a terminal and prints one digest, for
 //! determinism checks. `--at` renders one tick, for seek checks. Neither mode
 //! reads the clock.
 
 use std::env;
-use std::fs;
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -25,14 +24,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use elymsprism::adapter::AnsiAdapter;
 use elymsprism::bundle::Bundle;
 use elymsprism::playback;
-use elymsprism::render::{Framebuffer, PlaybackState, Replayer, Time, Timeline};
+use elymsprism::render::{Framebuffer, PlaybackState, Replayer, Time};
 use sha2::{Digest, Sha256};
 
 const USAGE: &str = "\
 usage: shot_play --bundle <dir> --timeline <file> --track <name>
                  [--wait-for <start-file>] [--ready <ready-file>]
-                 [--start-at <unix-seconds>] [--hold-ms <ms>]
-                 [--hash | --at <seconds>]";
+                 [--start-at <unix-seconds>] [--wait-timeout <seconds>]
+                 [--hold-ms <ms>] [--hash | --at <seconds>]";
 
 struct Args {
     bundle: PathBuf,
@@ -41,6 +40,7 @@ struct Args {
     wait_for: Option<PathBuf>,
     ready: Option<PathBuf>,
     start_at: Option<f64>,
+    wait_timeout: Duration,
     hold_ms: u64,
     hash: bool,
     at: Option<f64>,
@@ -71,7 +71,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let player = Replayer::new(&bundle);
 
     if let Some(seconds) = args.at {
-        let tick = tick_at(&timeline, seconds)?;
+        let tick = timeline.tick_at(seconds)?;
         let selected = timeline.frame_at(&args.track, tick)?;
         let mut framebuffer = Framebuffer::new(grid);
         player.render_into(
@@ -110,7 +110,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    let start_at = resolve_start(&args)?;
+    let start_at = playback::resolve_start(&playback::StartSpec {
+        wait_for: args.wait_for.clone(),
+        ready: args.ready.clone(),
+        start_at: args.start_at,
+        timeout: Some(args.wait_timeout),
+    })?;
     let mut framebuffer = Framebuffer::new(grid);
     let mut adapter = AnsiAdapter::new(grid);
     let stdout = io::stdout();
@@ -169,6 +174,7 @@ impl Args {
             wait_for: None,
             ready: None,
             start_at: None,
+            wait_timeout: playback::DEFAULT_START_TIMEOUT,
             hold_ms: 500,
             hash: false,
             at: None,
@@ -188,6 +194,17 @@ impl Args {
                 "--start-at" => {
                     parsed.start_at =
                         Some(parse_f64(&value(&mut args, "--start-at")?, "--start-at")?);
+                }
+                "--wait-timeout" => {
+                    let seconds =
+                        parse_f64(&value(&mut args, "--wait-timeout")?, "--wait-timeout")?;
+                    if !seconds.is_finite() || seconds <= 0.0 {
+                        return Err(io::Error::other(
+                            "--wait-timeout expects a positive number of seconds",
+                        )
+                        .into());
+                    }
+                    parsed.wait_timeout = Duration::from_secs_f64(seconds);
                 }
                 "--hold-ms" => {
                     parsed.hold_ms = value(&mut args, "--hold-ms")?
@@ -237,41 +254,6 @@ fn parse_f64(text: &str, flag: &str) -> Result<f64, Box<dyn std::error::Error>> 
         .map_err(|_| io::Error::other(format!("{flag} expects a number, got '{text}'")).into())
 }
 
-fn resolve_start(args: &Args) -> Result<f64, Box<dyn std::error::Error>> {
-    let Some(path) = &args.wait_for else {
-        return Ok(args.start_at.unwrap_or_else(now_epoch));
-    };
-
-    if let Some(ready) = &args.ready {
-        if let Some(parent) = ready.parent()
-            && !parent.as_os_str().is_empty()
-        {
-            fs::create_dir_all(parent)?;
-        }
-        fs::write(ready, b"ready\n")?;
-    }
-
-    loop {
-        match fs::read_to_string(path) {
-            Ok(text) => {
-                let text = text.trim();
-                if !text.is_empty() {
-                    return text.parse().map_err(|_| {
-                        io::Error::other(format!(
-                            "{}: expected a Unix timestamp, got '{text}'",
-                            path.display()
-                        ))
-                        .into()
-                    });
-                }
-            }
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error.into()),
-        }
-        thread::sleep(Duration::from_millis(50));
-    }
-}
-
 fn wait_until(epoch: f64) -> Result<(), Box<dyn std::error::Error>> {
     loop {
         let remaining = epoch - now_epoch();
@@ -291,15 +273,6 @@ fn now_epoch() -> f64 {
         .duration_since(UNIX_EPOCH)
         .expect("system clock is before the Unix epoch")
         .as_secs_f64()
-}
-
-fn tick_at(timeline: &Timeline, seconds: f64) -> Result<u64, Box<dyn std::error::Error>> {
-    if !seconds.is_finite() || seconds < 0.0 {
-        return Err(
-            io::Error::other(format!("seek time must be finite and >= 0, got {seconds}")).into(),
-        );
-    }
-    Ok(((seconds * timeline.fps).floor() as u64).min(timeline.ticks - 1))
 }
 
 fn hash_frame(framebuffer: &Framebuffer) -> String {

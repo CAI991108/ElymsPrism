@@ -1,9 +1,15 @@
-//! Host-side segment timeline files.
+//! Host-side playback coordination: segment timeline files and the shared
+//! start-epoch handshake.
 //!
 //! The bundle contract describes pixels; it does not describe playback. A shot
 //! timeline is a host-owned JSON file passed to the player next to a bundle.
 //! This module validates that file against a loaded [`Bundle`] and resolves the
 //! unit fps/grid before building the pure [`Timeline`].
+//!
+//! It also owns the multi-window handshake: a player announces itself by
+//! writing a `ready` file, then waits for the host to write one shared Unix
+//! start epoch into a `wait_for` file. [`resolve_start`] bounds that wait with a
+//! deadline — a host that never writes the file must not hang the player.
 //!
 //! File shape (version 1):
 //!
@@ -30,8 +36,12 @@
 //! must cover every tick exactly once and every unit on a track must share the
 //! same grid, because one terminal window cannot resize mid-shot.
 
+use std::fmt;
 use std::fs;
-use std::path::Path;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 
@@ -266,4 +276,136 @@ pub fn load_json(json: &str, bundle: &Bundle) -> Result<Timeline, TimelineError>
         ticks: raw.ticks,
         tracks,
     })
+}
+
+/// How long a player waits for the shared start epoch when the caller does not
+/// say otherwise.
+pub const DEFAULT_START_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How often the start file is re-read while waiting.
+const START_POLL: Duration = Duration::from_millis(50);
+
+/// Where the shared start epoch comes from, and how long to wait for it.
+#[derive(Debug, Clone, Default)]
+pub struct StartSpec {
+    /// File the host writes one Unix epoch into, once every player is ready.
+    pub wait_for: Option<PathBuf>,
+    /// File this player writes to announce readiness. Written before waiting.
+    pub ready: Option<PathBuf>,
+    /// Already-known epoch; used when there is no `wait_for`.
+    pub start_at: Option<f64>,
+    /// Deadline for `wait_for`. `None` uses [`DEFAULT_START_TIMEOUT`].
+    pub timeout: Option<Duration>,
+}
+
+impl StartSpec {
+    fn deadline(&self) -> Duration {
+        self.timeout.unwrap_or(DEFAULT_START_TIMEOUT)
+    }
+}
+
+/// The start epoch could not be resolved.
+#[derive(Debug)]
+pub struct StartError {
+    location: String,
+    message: String,
+}
+
+impl StartError {
+    pub fn new(location: impl Into<String>, message: impl Into<String>) -> Self {
+        Self {
+            location: location.into(),
+            message: message.into(),
+        }
+    }
+
+    pub fn location(&self) -> &str {
+        &self.location
+    }
+
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+}
+
+impl fmt::Display for StartError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}: {}", self.location, self.message)
+    }
+}
+
+impl std::error::Error for StartError {}
+
+/// The Unix epoch a player should start at.
+///
+/// Without `wait_for` this is `start_at`, or now. With it, the `ready` file is
+/// written first, then the wait_for file is polled until it holds a Unix
+/// timestamp — or until the deadline passes, which is an error naming the file
+/// and the timeout. A hang is never the answer.
+pub fn resolve_start(spec: &StartSpec) -> Result<f64, StartError> {
+    let Some(wait_for) = spec.wait_for.as_deref() else {
+        return Ok(spec.start_at.unwrap_or_else(now_epoch));
+    };
+
+    if let Some(ready) = spec.ready.as_deref()
+        && let Some(parent) = ready.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent).map_err(|error| {
+            StartError::new(
+                ready.display().to_string(),
+                format!("cannot create ready directory: {error}"),
+            )
+        })?;
+    }
+    if let Some(ready) = spec.ready.as_deref() {
+        fs::write(ready, b"ready\n").map_err(|error| {
+            StartError::new(
+                ready.display().to_string(),
+                format!("cannot write ready file: {error}"),
+            )
+        })?;
+    }
+
+    let timeout = spec.deadline();
+    let deadline = now_epoch() + timeout.as_secs_f64();
+    loop {
+        match fs::read_to_string(wait_for) {
+            Ok(text) => {
+                let text = text.trim();
+                if !text.is_empty() {
+                    return text.parse::<f64>().map_err(|_| {
+                        StartError::new(
+                            wait_for.display().to_string(),
+                            format!("expected a Unix timestamp, got '{text}'"),
+                        )
+                    });
+                }
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(StartError::new(
+                    wait_for.display().to_string(),
+                    format!("cannot read start file: {error}"),
+                ));
+            }
+        }
+        if now_epoch() >= deadline {
+            return Err(StartError::new(
+                wait_for.display().to_string(),
+                format!(
+                    "host did not write a start timestamp within {:.1}s",
+                    timeout.as_secs_f64()
+                ),
+            ));
+        }
+        thread::sleep(START_POLL);
+    }
+}
+
+fn now_epoch() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("system clock is before the Unix epoch")
+        .as_secs_f64()
 }
