@@ -33,8 +33,6 @@
 | **v0.1.1** · Rust 1.99.1 · 单静态 musl 二进制 | 内容束 v3（兼容 v2）· 严格解析 · 逐帧 SHA-256 · `public` 三态 | 101 s / 2560×1440 · 2026-11-23 发布 |
 | [src/](src/README.md) · [ADR](docs/adr/) | [CONTRACT](docs/CONTRACT.md) · [schema](schema/bundle.schema.json) | [B 站](https://www.bilibili.com/video/BV157yHzjE1h/) · [生产回归](tests/shot_play_production.rs) |
 
-## 一条帧流
-
 ```text
 bundle/ → Bundle::load → Replayer → Framebuffer → AnsiAdapter → terminal
 ```
@@ -58,7 +56,7 @@ Issue / PR 都欢迎；任何改动走 PR，规则见 [CONTRIBUTING.md](CONTRIBU
 
 ## 许可
 
-MIT，见 [LICENSE](LICENSE)。引擎代码与合成夹具在 MIT 下；README 头像是发起人原创像素同人图，不随 MIT 覆盖。角色 / 原作版权归原权利方；成片角色 / 素材 / 音乐版权归原权利方；演示链接只指向公开成片。
+MIT，见 [LICENSE](LICENSE)。引擎代码与合成夹具在 MIT 下；角色 / 原作版权归原权利方；成片角色 / 素材 / 音乐版权归原权利方；演示链接只指向公开成片。
 
 <div align="center">
 
