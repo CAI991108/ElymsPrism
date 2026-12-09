@@ -3,8 +3,13 @@ name = "elymsprism"
 version = "0.1.1"
 edition = "2024"
 rust-version = "1.99"
-description = "Framebuffer runtime: cell -> pixel -> surface"
+description = "Framebuffer runtime: cells to pixels to surfaces. Not a terminal emulator."
 license = "MIT"
+repository = "https://github.com/CAI991108/ElymsPrism"
+readme = "README.md"
+keywords = ["terminal", "framebuffer", "ansi", "tui", "renderer"]
+categories = ["command-line-interface", "rendering"]
+# Binary-first project: no crates.io release; keep accidental publishes off.
 publish = false
 
 [profile.release]
