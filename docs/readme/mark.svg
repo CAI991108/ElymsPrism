@@ -1,31 +1,35 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 16 16" shape-rendering="crispEdges" role="img" aria-label="ElymsPrism pixel prism mark">
-  <rect width="16" height="16" rx="3" fill="#070B14"/>
-  <rect x="0.5" y="0.5" width="15" height="15" rx="2.5" fill="none" stroke="#1B2540"/>
-  <!-- incoming beam -->
-  <rect x="1" y="7" width="3" height="2" fill="#5B7BFF"/>
-  <rect x="1" y="7" width="2" height="1" fill="#DCE6FF"/>
-  <!-- prism, upper facet -->
-  <rect x="4" y="3" width="2" height="1" fill="#8FB0FF"/>
-  <rect x="4" y="4" width="3" height="1" fill="#8FB0FF"/>
-  <rect x="4" y="5" width="4" height="1" fill="#8FB0FF"/>
-  <rect x="4" y="6" width="5" height="1" fill="#8FB0FF"/>
-  <rect x="4" y="7" width="6" height="1" fill="#8FB0FF"/>
-  <!-- prism, lower facet -->
-  <rect x="4" y="8" width="6" height="1" fill="#2F5BFF"/>
-  <rect x="4" y="9" width="5" height="1" fill="#2F5BFF"/>
-  <rect x="4" y="10" width="4" height="1" fill="#2F5BFF"/>
-  <rect x="4" y="11" width="3" height="1" fill="#2F5BFF"/>
-  <rect x="4" y="12" width="2" height="1" fill="#2F5BFF"/>
-  <!-- base edge -->
-  <rect x="3" y="3" width="1" height="10" fill="#A9C0FF"/>
-  <!-- outgoing beams -->
-  <path d="M10 8 L14 3" stroke="#FF8DBB" stroke-width="1"/>
-  <path d="M10 8 L14 8" stroke="#A9C0FF" stroke-width="1"/>
-  <path d="M10 8 L14 13" stroke="#3FD6B0" stroke-width="1"/>
-  <rect x="14" y="2" width="1" height="2" fill="#FF8DBB"/>
-  <rect x="14" y="7" width="1" height="2" fill="#A9C0FF"/>
-  <rect x="14" y="12" width="1" height="2" fill="#3FD6B0"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 20 20" shape-rendering="crispEdges" role="img" aria-label="ElymsPrism Y pixel sprite mark">
+  <rect width="20" height="20" rx="4" fill="#070B14"/>
+  <rect x="0.5" y="0.5" width="19" height="19" rx="3.5" fill="none" stroke="#1B2540"/>
+  <!-- left cloud wing -->
+  <rect x="2" y="9" width="1" height="1" fill="#6EC8F0"/>
+  <rect x="3" y="9" width="2" height="1" fill="#DCE6FF"/>
+  <rect x="2" y="10" width="4" height="1" fill="#E8EEF7"/>
+  <rect x="3" y="11" width="2" height="1" fill="#DCE6FF"/>
+  <rect x="5" y="11" width="1" height="1" fill="#A9F5F5"/>
+  <!-- right cloud wing -->
+  <rect x="17" y="9" width="1" height="1" fill="#6EC8F0"/>
+  <rect x="15" y="9" width="2" height="1" fill="#DCE6FF"/>
+  <rect x="14" y="10" width="4" height="1" fill="#E8EEF7"/>
+  <rect x="15" y="11" width="2" height="1" fill="#DCE6FF"/>
+  <rect x="14" y="11" width="1" height="1" fill="#A9F5F5"/>
+  <!-- Y: left arm + stem -->
+  <rect x="5" y="4" width="3" height="1" fill="#E8EEF7"/>
+  <rect x="6" y="5" width="3" height="1" fill="#E8EEF7"/>
+  <rect x="7" y="6" width="3" height="1" fill="#E8EEF7"/>
+  <rect x="8" y="7" width="5" height="1" fill="#E8EEF7"/>
+  <rect x="9" y="8" width="3" height="7" fill="#E8EEF7"/>
+  <rect x="8" y="15" width="5" height="1" fill="#2F5BFF"/>
+  <!-- Y: right arm -->
+  <rect x="13" y="4" width="3" height="1" fill="#6EC8F0"/>
+  <rect x="12" y="5" width="3" height="1" fill="#6EC8F0"/>
+  <rect x="11" y="6" width="3" height="1" fill="#A9F5F5"/>
+  <!-- cyan gem / clip -->
+  <rect x="10" y="7" width="2" height="1" fill="#6EC8F0"/>
+  <rect x="10" y="8" width="1" height="1" fill="#A9F5F5"/>
   <!-- sparkles -->
-  <rect x="2" y="2" width="1" height="1" fill="#FFD3E5"/>
-  <rect x="13" y="14" width="1" height="1" fill="#3FD6B0"/>
+  <rect x="3" y="3" width="1" height="1" fill="#FFD3E5"/>
+  <rect x="17" y="16" width="1" height="1" fill="#3FD6B0"/>
+  <rect x="16" y="4" width="1" height="1" fill="#6B4FA8"/>
+  <rect x="3" y="16" width="1" height="1" fill="#6B4FA8"/>
 </svg>
