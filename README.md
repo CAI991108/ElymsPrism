@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/readme/mark.svg" width="80" height="80" alt="ElymsPrism Y 主题像素标记">
+<img src="docs/readme/mark.svg" width="120" height="120" alt="ElymsPrism Y 精灵像素头像">
 
 <h1>ELYMS PRISM</h1>
 
@@ -72,7 +72,7 @@ cargo build --release --target x86_64-unknown-linux-musl
 
 ## 内容边界
 
-知道 `Elyms` 的名字，**不分发她的内容**：官方素材、录屏、贴图、音频、台词、设定文本、`public: false` 数据都不进 git；夹具全是合成源；上游私有，本仓不依赖（[边界](docs/UPSTREAM.md)）。
+知道 `Elyms` 的名字；除 [README 头像](docs/readme/README.md)（发起人原创像素同人图，非官方素材）外，**不分发角色内容**：官方素材、录屏、贴图、音频、台词、设定文本、`public: false` 数据都不进 git；夹具全是合成源；上游私有，本仓不依赖（[边界](docs/UPSTREAM.md)）。
 
 ## 贡献
 
@@ -80,7 +80,7 @@ Issue / PR 都欢迎；任何改动走 PR，规则见 [CONTRIBUTING.md](CONTRIBU
 
 ## 许可
 
-MIT，见 [LICENSE](LICENSE)。成片角色 / 素材 / 音乐版权归原权利方；演示链接只指向公开成片。README 图标是手绘的抽象 Y 标记，口径见 [docs/readme/README.md](docs/readme/README.md)。
+MIT，见 [LICENSE](LICENSE)。引擎代码与合成夹具在 MIT 下；README 头像是发起人原创的像素同人图，不随 MIT 覆盖，角色 / 原作版权归原权利方。成片角色 / 素材 / 音乐版权归原权利方；演示链接只指向公开成片。
 
 <div align="center">
 
