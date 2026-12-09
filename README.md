@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/readme/mark.svg" width="120" height="120" alt="ElymsPrism Y 精灵像素头像">
+<img src="docs/readme/mark.png" width="240" height="204" alt="ElymsPrism Y 精灵像素头像">
 
 <h1>ELYMS PRISM</h1>
 
