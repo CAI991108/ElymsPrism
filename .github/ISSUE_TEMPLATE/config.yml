@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 契约 v3
+    url: https://github.com/CAI991108/ElymsPrism/blob/main/docs/CONTRACT.md
+    about: 内容束格式；改字段前先看升级口径。
+  - name: 上游边界
+    url: https://github.com/CAI991108/ElymsPrism/blob/main/docs/UPSTREAM.md
+    about: 本仓与私有实例仓的边界；本仓不依赖上游。
